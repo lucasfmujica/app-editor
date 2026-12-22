@@ -9,7 +9,13 @@ export type Lugar = { archivo: string; linea: number; columna?: number };
 export type Origen = { definido?: Lugar; usado?: Lugar };
 
 /** Una variable CSS (`nombre: "--accent"`) o una clase (`nombre: "p-4"`) que da ese valor. */
-export type Token = { nombre: string; tipo: "variable" | "clase"; valor: string };
+export type Token = {
+  nombre: string;
+  tipo: "variable" | "clase";
+  valor: string;
+  /** Cómo se escribe, si la variable guarda canales sueltos: `hsl(var(--primary))`. */
+  uso?: string;
+};
 
 /** Lo que el proxy lee del proyecto donde se corrió, sin escribir nada (lib/proyecto.mjs). */
 export type Proyecto = {

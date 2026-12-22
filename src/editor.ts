@@ -893,6 +893,8 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     const c = compositor;
     compositor = null;
     if (c) encima = null;
+    // Se va con una transición, pero el teclado vuelve ya mismo a la página.
+    c?.querySelector("textarea")?.blur();
     c?.classList.remove("va");
     setTimeout(() => c?.remove(), 250);
     pinNuevo?.remove();
@@ -903,7 +905,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     cerrarNota();
     encima = el;
     const texto = h("textarea", { "aria-label": t("Nota para tu agente", "Note for your agent") });
-    texto.placeholder = t("¿Qué cambiarías aquí?", "What would you change here?");
+    texto.placeholder = t("¿Qué cambiarías acá?", "What would you change here?");
     texto.rows = 1;
     texto.value = ya?.n.texto ?? "";
     const ok = h("button", { type: "button", clase: "mandar", title: ya ? t("Guardar (Enter)", "Save (Enter)") : t("Agregar (Enter)", "Add (Enter)"), "aria-label": ya ? t("Guardar", "Save") : t("Agregar", "Add"), html: icono("mandar"), click: guardar });
@@ -914,7 +916,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     };
     function guardar() {
       const t = texto.value.trim();
-      if (!t) return;
+      if (!t || compositor !== caja) return;
       cambios.marcar();
       if (ya) ya.n.texto = t;
       else {
@@ -934,6 +936,8 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         guardar();
+        // Cmd Enter: la nota queda y sale todo copiado.
+        if ((e.metaKey || e.ctrlKey) && cambios.cuantos()) verEnvio(true), copiar();
       }
     });
     const caja = h("div", { clase: "nota", role: "dialog", "aria-label": t("Nota", "Note") },

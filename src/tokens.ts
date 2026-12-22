@@ -564,6 +564,12 @@ function variables(el: Element, l: Lectura): Iterable<Variable> {
   return (extra ?? l.vars).values();
 }
 
+// La que guarda canales sueltos no sirve sola: se escribe `hsl(var(--primary))`.
+const conUso = (x: Variable, l: Lectura) => {
+  const f = x.forma & CANALES && !(x.forma & COLOR) ? l.envoltura.get(x.nombre) : undefined;
+  return f && { uso: `${f}(var(${x.nombre}))` };
+};
+
 type VarColor = { x: Variable; c: Rgba; p: number };
 function coloresDe(el: Element, prop: string, v: Vista, solo?: Rgba): VarColor[] {
   const rol = rolDe(prop);
@@ -889,7 +895,7 @@ function buscar(el: Element, prop: string, valor: string): Token[] {
     // Un cero suelto no quiere decir nada; `--space-0` sí.
     vars = numerosDe(el, f, v).filter((x) => igual(x.n, num, v) && (num.n || x.p >= 2));
   }
-  return [...vars.slice(0, 4 - clases.length).map(({ x }): Token => ({ nombre: x.nombre, tipo: "variable", valor })), ...clases];
+  return [...vars.slice(0, 4 - clases.length).map(({ x }): Token => ({ nombre: x.nombre, tipo: "variable", valor, ...conUso(x, v.l) })), ...clases];
 }
 
 /** Los tokens del proyecto que dan exactamente `valor` en `prop` para `el`. */

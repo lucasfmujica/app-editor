@@ -101,9 +101,12 @@ function preparar(nombre) {
   if (nombre !== 'html' && !existsSync(join(raiz, 'node_modules')))
     execFileSync('npm', ['install', '--silent', '--no-audit', '--no-fund'], { cwd: raiz, stdio: 'inherit', shell: process.platform === 'win32' });
   if (!existsSync(join(raiz, '.git'))) git(raiz, 'init', '-q');
+  return raiz;
+}
+
+function guardarBase(raiz) {
   git(raiz, 'add', '-A');
   if (git(raiz, 'status', '--porcelain')) git(raiz, 'commit', '-qm', 'base');
-  return raiz;
 }
 
 // Anota cada conexión que abre el proceso del editor a algo que no sea esta computadora.
@@ -111,7 +114,7 @@ const ESPIA = `const net=require('node:net');const c=net.Socket.prototype.connec
 
 const lineaDe = (raiz, archivo, texto) => readFileSync(join(raiz, archivo), 'utf8').split('\n').findIndex(l => l.includes(texto)) + 1;
 
-async function probar(nombre, i, navegador) {
+async function probar(nombre, i) {
   const raiz = preparar(nombre);
   const e = ENTORNOS[nombre];
   const puerto = String(6400 + i);
@@ -124,20 +127,24 @@ async function probar(nombre, i, navegador) {
   const dev = spawn(process.execPath, e.comando(puerto), { cwd: raiz, env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1' }, stdio: 'ignore', detached: process.platform !== 'win32' });
   let editor;
   let salida = '';
-  let contexto;
+  let navegador;
   let guardado = '';
   try {
     for (let n = 0; n < 150; n++) {
       if (await fetch(`http://localhost:${puerto}`).then(r => r.ok, () => false)) break;
       await esperar(200);
     }
+    // Next escribe solo su AGENTS.md y su tsconfig al arrancar: eso no cuenta.
+    guardarBase(raiz);
     editor = spawn(process.execPath, ['--require', espia, join(AQUI, '../bin/editor.js'), puerto, '--no-open'], { cwd: raiz });
     for (const s of [editor.stdout, editor.stderr]) s.on('data', d => (salida += d));
     let url;
     for (let n = 0; n < 100 && !url; n++) (url = salida.match(/http:\/\/localhost:47\d\d/)?.[0]) || (await esperar(100));
     assert.ok(url, salida);
 
-    contexto = await navegador.newContext({ viewport: { width: 1280, height: 860 }, locale: 'es-AR', colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] });
+    // Un navegador por proyecto: las páginas de uno mismo comparten el portapapeles.
+    navegador = await chromium.launch();
+    const contexto = await navegador.newContext({ viewport: { width: 1280, height: 860 }, locale: 'es-AR', colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] });
     const p = await contexto.newPage();
     p.on('console', m => ['error', 'warning'].includes(m.type()) && consola.push(m.text()));
     p.on('pageerror', x => consola.push(String(x)));
@@ -225,7 +232,6 @@ async function probar(nombre, i, navegador) {
     bien('padding, alcance, corte');
 
     // Solo una nota, sin tocar nada de CSS.
-    await p.keyboard.press('Escape');
     await p.keyboard.press('c');
     const b = await p.locator('h1').boundingBox();
     await p.mouse.click(b.x + 20, b.y + 10);
@@ -276,7 +282,7 @@ async function probar(nombre, i, navegador) {
   } catch (error) {
     return { nombre, ok: false, pasos, error: `${error.stack}\nconsola: ${JSON.stringify(consola)}\n${salida.slice(-600)}` };
   } finally {
-    await contexto?.close().catch(() => {});
+    await navegador?.close().catch(() => {});
     editor?.kill();
     try {
       process.platform === 'win32' ? dev.kill() : process.kill(-dev.pid);
@@ -287,18 +293,16 @@ async function probar(nombre, i, navegador) {
 
 const pedidos = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const cuales = pedidos.length ? pedidos : Object.keys(ENTORNOS);
-const navegador = await chromium.launch();
 const claves = Object.keys(ENTORNOS);
 // De a tres: los cinco servidores juntos compiten y dan falsos cortes por tiempo.
 const cola = [...cuales];
 const hechos = [];
 await Promise.all([0, 1, 2].map(async () => {
   for (let n; (n = cola.shift()); ) {
-    const r = await probar(n, claves.indexOf(n), navegador);
+    const r = await probar(n, claves.indexOf(n));
     hechos.push(r);
     console.log(`${r.ok ? 'bien' : 'MAL '} ${n}: ${r.pasos.join(' · ')}${r.ok ? '' : `\n${r.error}`}`);
     if (r.ok && process.argv.includes('--muestra')) console.log(r.muestra);
   }
 }));
-await navegador.close();
 process.exitCode = hechos.every(r => r.ok) ? 0 : 1;

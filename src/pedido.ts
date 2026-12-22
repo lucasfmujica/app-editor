@@ -80,7 +80,7 @@ function valor(f: Fila): string {
     const cual = f.tema === "claro" ? t("claro", "light") : f.tema === "oscuro" ? t("oscuro", "dark") : t("sin registrar", "not recorded");
     s += t(`, tema activo: ${cual}`, `, active theme: ${cual}`);
   }
-  if (f.tokens?.length) s += t(`. Coincide con ${lista(f.tokens.map((k) => k.nombre))}`, `. Matches ${lista(f.tokens.map((k) => k.nombre))}`);
+  if (f.tokens?.length) s += t(`. Coincide con ${lista(f.tokens.map((k) => k.uso ?? k.nombre))}`, `. Matches ${lista(f.tokens.map((k) => k.uso ?? k.nombre))}`);
   return s;
 }
 
