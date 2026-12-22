@@ -16,7 +16,7 @@
     "build": "node scripts/build.mjs",
     "prepare": "npm run build",
     "check": "tsc --noEmit",
-    "test": "node --test \"test/*.test.mjs\"",
+    "test": "node --test",
     "start": "node bin/editor.js"
   },
   "engines": {
