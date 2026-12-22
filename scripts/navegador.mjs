@@ -80,7 +80,7 @@ const ENTORNOS = {
     archivos: {
       ...reglas,
       'package.json': paquete('prueba-html', {}),
-      'index.html': `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Prueba</title><link rel="icon" href="data:,"><style>${CSS}</style></head><body><main><h1>Hola</h1><section><article class="card">Uno</article><article class="card">Dos</article><article class="card">Tres</article><button class="boton">Reservar</button></section></main></body></html>\n`,
+      'index.html': `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Prueba</title><link rel="icon" href="data:,"><style>${CSS}</style></head><body><main><h1>Hola</h1><section><article class="card">Uno</article><article class="card">Dos</article><article class="card">Tres</article><button class="boton">Reservar</button></section></main><script>const pedir = requestAnimationFrame; let n = 0; (function paso() { document.body.dataset.n = ++n; pedir(paso); })();</script></body></html>\n`,
       'servir.mjs': 'import { createServer } from "node:http";\nimport { readFileSync } from "node:fs";\ncreateServer((_, r) => r.setHeader("content-type", "text/html").end(readFileSync("index.html"))).listen(Number(process.argv[2]));\n',
     },
     comando: puerto => ['servir.mjs', puerto],
@@ -124,7 +124,7 @@ async function probar(nombre, i) {
   const afuera = new Set();
   const espia = join(BASE, 'espia.cjs');
   writeFileSync(espia, ESPIA);
-  const dev = spawn(process.execPath, e.comando(puerto), { cwd: raiz, env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1' }, stdio: 'ignore', detached: process.platform !== 'win32' });
+  const dev = spawn(process.execPath, e.comando(puerto), { cwd: raiz, stdio: 'ignore', detached: process.platform !== 'win32' });
   let editor;
   let salida = '';
   let navegador;
@@ -136,6 +136,7 @@ async function probar(nombre, i) {
     }
     // Next escribe solo su AGENTS.md y su tsconfig al arrancar: eso no cuenta.
     guardarBase(raiz);
+    const carpeta = readdirSync(raiz).sort();
     editor = spawn(process.execPath, ['--require', espia, join(AQUI, '../bin/editor.js'), puerto, '--no-open'], { cwd: raiz });
     for (const s of [editor.stdout, editor.stderr]) s.on('data', d => (salida += d));
     let url;
@@ -185,6 +186,20 @@ async function probar(nombre, i) {
     await p.goto(url, { waitUntil: 'load' });
     await abrir();
     bien('abre');
+
+    // La pausa frena también a quien se guardó requestAnimationFrame al cargar, como GSAP y Lenis.
+    if (nombre === 'html') {
+      const n = () => p.evaluate(() => Number(document.body.dataset.n));
+      await p.keyboard.press('p');
+      await esperar(100);
+      const quieto = await n();
+      await esperar(200);
+      assert.equal(await n(), quieto);
+      await p.keyboard.press('p');
+      await esperar(200);
+      assert.ok((await n()) > quieto);
+      bien('pausa');
+    }
 
     // Color en tema claro, con un token exacto, y archivo con su línea.
     await elegir('.boton');
@@ -253,7 +268,7 @@ async function probar(nombre, i) {
     if (process.platform !== 'win32') assert.equal(statSync(guardado).mode & 0o077, 0);
     assert.ok((await p.evaluate(() => navigator.clipboard.readText())).includes(guardado));
     assert.equal(git(raiz, 'status', '--porcelain'), '');
-    assert.ok(!readdirSync(raiz).some(x => /retoque|antiwebslop/.test(x)));
+    assert.deepEqual(readdirSync(raiz).sort(), carpeta);
     await p.reload({ waitUntil: 'load' });
     await p.waitForSelector('[data-retoque] .pin', { state: 'attached', timeout: 15000 });
     rmSync(guardado);
