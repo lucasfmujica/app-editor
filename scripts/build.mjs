@@ -7,9 +7,9 @@ const raiz = fileURLToPath(new URL('..', import.meta.url));
 // Se monta cuando la página terminó de cargar, y solo en la ventana de arriba, no en cada iframe.
 const arranque = `
 import { montar } from "./src/editor.ts";
-if (!window.__antiwebslopEditor && window.top === window) {
-  window.__antiwebslopEditor = true;
-  const ir = () => setTimeout(() => montar({ base: "/__antiwebslop" }), 800);
+if (!window.__retoque && window.top === window) {
+  window.__retoque = true;
+  const ir = () => setTimeout(() => montar({ base: "/__retoque" }), 800);
   if (document.readyState === "complete") ir();
   else addEventListener("load", ir, { once: true });
 }

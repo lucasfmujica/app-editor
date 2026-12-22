@@ -1,5 +1,7 @@
-import { t } from "./idioma";
+import type { Origen, Proyecto, Tema, Valor } from "./contratos";
+import { firma, origen } from "./origen";
 import { componentes, detalle, iguales, nombre, selector } from "./pagina";
+import { candidatos, cortes, tema } from "./tokens";
 
 // Lo que la persona fue probando. La página no se toca: todo vive en una hoja
 // de estilos aparte que se prende y se apaga, y en la lista que sale para el
@@ -17,8 +19,16 @@ export type Cambio = {
   componentes: string[];
   ancho: number;
   todos: boolean;
+  // La persona eligió el alcance a mano: no se vuelve a adivinar.
+  alcance?: boolean;
   iguales: number;
-  css: Record<string, { antes: string; despues: string }>;
+  css: Record<string, Valor>;
+  // Dónde está en el código (solo en desarrollo, con React). Llega un momento después de elegirlo.
+  origen?: Origen;
+  // Propiedades que ya venían puestas a mano en el elemento: suele ser una animación (GSAP).
+  animadas?: string[];
+  // Un botón, enlace o campo que quedó más chico que 44 px de lado.
+  toque?: { ancho: number; alto: number };
   texto?: { antes: string; despues: string };
   orden?: { quienes: string[]; nuevo: number[] };
   // Pasó a otro contenedor: dónde, en qué lugar entre sus hijos y cómo se le cuenta al agente.
@@ -28,7 +38,22 @@ export type Cambio = {
   notas: Nota[];
 };
 
-const GUARDADO = "antiwebslop-editor";
+// Todo lo que se probó en una propiedad: lo último y lo de otro tema u otro ancho.
+export const variantes = (v: Valor): Valor[] => [v, ...(v.otros ?? [])];
+
+// Lo que se probó, sin lo que se averigua después (archivo, tokens): para saber si cambió algo desde que se guardó.
+export const huella = (c: Cambio) =>
+  JSON.stringify([c.ruta, c.selector, c.todos, Object.entries(c.css).map(([p, v]) => [p, ...variantes(v).map((x) => [x.despues, x.tema, x.ancho])]), c.texto?.despues, c.orden?.nuevo, c.mudado?.a, c.mudado?.lugar, c.notas.map((n) => n.texto)]);
+
+const DE_COLOR = /(^|-)color$|^(fill|stroke)$/;
+// Lo que suele escribir una animación en el style del elemento.
+const DE_ANIMAR: Record<string, string[]> = { translate: ["transform", "translate"], opacity: ["opacity"], display: ["visibility"], width: ["width"], height: ["height"] };
+
+// Los puertos se repiten entre proyectos y worktrees: lo guardado en el navegador lleva la marca
+// de la carpeta donde se corrió el editor (la pone lib/editor.js), así no se mezclan.
+export const clave = (globalThis as unknown as { __retoqueClave?: string }).__retoqueClave ?? "";
+const GUARDADO = `retoque:${clave}`;
+const tramo = (ancho: number) => cortes().filter((x) => x <= ancho).length;
 const marcaDe = (id: number) => `data-ed-${id}`;
 
 export const vacio = (c: Cambio) => !Object.keys(c.css).length && !c.texto && !c.orden && !c.mudado && !c.notas.length;
@@ -46,16 +71,16 @@ export class Cambios {
   private lista_ = false;
   private originales = new WeakMap<Element, { nodos: ChildNode[]; textos: string[] }>();
   private avisar: () => void;
-  // En la demo de /editor nada se guarda: comparte origen con el editor de verdad.
-  private guardar: boolean;
+  private proyecto: Promise<Proyecto | null>;
+  private temaAhora: Tema | null = null;
 
-  constructor(avisar: () => void, guardar = true) {
+  constructor(avisar: () => void, proyecto: Promise<Proyecto | null>) {
     this.avisar = avisar;
-    this.guardar = guardar;
+    this.proyecto = proyecto;
     this.hoja.dataset.editor = "";
     document.head.append(this.hoja);
     try {
-      if (guardar) this.lista = JSON.parse(localStorage.getItem(GUARDADO) ?? "[]");
+      this.lista = JSON.parse(localStorage.getItem(GUARDADO) ?? "[]");
     } catch {}
     // Lo guardado se pinta cuando la página terminó de cargar y React ya la
     // tomó: antes, los atributos del editor le harían ver un HTML distinto.
@@ -70,12 +95,101 @@ export class Cambios {
   aca = () => this.lista.filter((c) => c.ruta === location.pathname);
   cuantos = () => this.lista.filter((c) => !vacio(c)).length;
 
+  // Al editar mientras se ve cómo era, se vuelve a la prueba: si no, se cambia a ciegas.
+  alEditar = () => {};
+
   // Antes de tocar algo: lo que Cmd+Z va a devolver.
   marcar() {
+    this.alEditar();
+    this.mirarTema();
     const foto = JSON.stringify(this.lista);
     if (this.atras.at(-1) !== foto) this.atras.push(foto);
     if (this.atras.length > 100) this.atras.shift();
     this.adelante = [];
+  }
+
+  // Un color vale en el tema en que se probó; una medida, en su tramo de ancho.
+  private aqui = (p: string, v: Valor) => (DE_COLOR.test(p) ? !v.tema || v.tema === this.temaAhora : tramo(v.ancho ?? innerWidth) === tramo(innerWidth));
+
+  // La que se ve ahora. Un color del otro tema no se pinta; una medida de otro ancho sí, hasta que se cambie en este.
+  private vigente = (p: string, v: Valor): Valor | undefined => variantes(v).find((x) => this.aqui(p, x)) ?? (DE_COLOR.test(p) ? undefined : v);
+
+  puesto(el: Element, p: string): boolean {
+    const v = this.buscar(el)?.css[p];
+    return !!v && !!this.vigente(p, v);
+  }
+
+  private dejar(c: Cambio, p: string, lista: Valor[]) {
+    if (!lista.length) return void delete c.css[p];
+    const [{ otros: _, ...v }, ...resto] = lista;
+    c.css[p] = { ...v, ...(resto.length && { otros: resto.map(({ otros: _, ...x }) => x) }) };
+  }
+
+  // Cambió el tema o el ancho de la ventana: puede tocar otra variante. True si hay que volver a pintar.
+  private mirarTema(): boolean {
+    const antes = `${this.temaAhora} ${this.tramoAhora}`;
+    this.temaAhora = this.sinPrueba(tema);
+    this.tramoAhora = tramo(innerWidth);
+    return antes !== `${this.temaAhora} ${this.tramoAhora}`;
+  }
+  private tramoAhora = 0;
+  ambiente() {
+    if (this.lista.length && this.mirarTema()) this.pintar();
+  }
+
+  // La página como es, sin lo que se está probando. No llega a dibujarse, y sin
+  // transiciones: si no, ir y volver las dispararía.
+  private sinPrueba<T>(leer: () => T): T {
+    if (this.hoja.disabled || !this.hoja.textContent) return leer();
+    const quieta = document.createElement("style");
+    quieta.textContent = "*,*::before,*::after{transition:none!important}";
+    document.head.append(quieta);
+    this.hoja.disabled = true;
+    try {
+      return leer();
+    } finally {
+      this.hoja.disabled = false;
+      void document.documentElement.offsetWidth;
+      quieta.remove();
+    }
+  }
+
+  // Si los iguales salen de la misma línea de código, cambiar uno en el código los cambia a todos.
+  private mismos(el: Element): boolean {
+    const f = firma(el);
+    const grupo = f ? iguales(el) : [];
+    return grupo.length > 1 && grupo.every((x) => firma(x) === f);
+  }
+
+  alcance(visto: Element): boolean {
+    const c = this.buscar(visto);
+    return c && (c.alcance || Object.keys(c.css).length) ? c.todos : this.mismos(this.espejo(visto));
+  }
+
+  // Lo que el agente necesita y no hace falta mientras se arrastra: archivo, tokens y área táctil.
+  async completar(): Promise<void> {
+    const raiz = (await this.proyecto)?.raiz ?? "";
+    this.ambiente();
+    await Promise.all(this.aca().filter((c) => !vacio(c)).map(async (c) => {
+      const el = this.original(c);
+      if (!el) return;
+      const visto = this.reflejo(el);
+      // Un token puede valer otra cosa en el otro tema o ancho: cada valor se busca solo en el suyo.
+      for (const [p, v] of Object.entries(c.css))
+        for (const x of variantes(v).filter((x) => this.aqui(p, x))) {
+          const tokens = candidatos(el, p, x.despues);
+          if (tokens.length) x.tokens = tokens;
+          else delete x.tokens;
+        }
+      delete c.toque;
+      if (Object.keys(c.css).length && el.matches("button, a, input, select, textarea, summary, [role=button]") && getComputedStyle(visto).display !== "inline") {
+        const era = this.sinPrueba(() => el.getBoundingClientRect());
+        const es = visto.getBoundingClientRect();
+        if ((es.width < 44 && es.width < era.width - 0.5 && es.width > 0) || (es.height < 44 && es.height < era.height - 0.5 && es.height > 0)) c.toque = { ancho: Math.round(es.width), alto: Math.round(es.height) };
+      }
+      const o = await origen(el, raiz);
+      if (o.definido || o.usado) c.origen = o;
+    }));
   }
 
   hayAtras = () => this.atras.length > 0;
@@ -182,13 +296,21 @@ export class Cambios {
     return c;
   }
 
-  poner(el: Element, props: Record<string, string>) {
+  // `solo`: se eligieron varios a mano, así que cada uno va por su cuenta.
+  poner(el: Element, props: Record<string, string>, solo = false) {
     const c = this.de(el);
     const e = getComputedStyle(el);
+    const o = this.original(c) as HTMLElement | null;
+    // Sacar o correr uno es sobre ese; lo demás, sobre todos los que escribe la misma línea.
+    if (!c.alcance && !Object.keys(c.css).length) c.todos = !solo && !props.translate && props.display !== "none" && this.mismos(this.espejo(el));
+    this.temaAhora ??= this.sinPrueba(tema);
     for (const [p, v] of Object.entries(props)) {
-      const antes = c.css[p]?.antes ?? e.getPropertyValue(p);
-      if (v === antes) delete c.css[p];
-      else c.css[p] = { antes, despues: v };
+      const ya = c.css[p] ? variantes(c.css[p]) : [];
+      const esta = ya.find((x) => this.aqui(p, x));
+      const antes = esta ? esta.antes : ya.length && o ? this.sinPrueba(() => getComputedStyle(o).getPropertyValue(p)) : e.getPropertyValue(p);
+      const resto = ya.filter((x) => x !== esta);
+      this.dejar(c, p, v === antes ? resto : [{ antes, despues: v, ancho: innerWidth, ...(DE_COLOR.test(p) && { tema: this.temaAhora }) }, ...resto]);
+      if (o && DE_ANIMAR[p]?.some((x) => o.style.getPropertyValue(x))) c.animadas = [...new Set([...(c.animadas ?? []), p])];
     }
     c.ancho = innerWidth;
     this.pintar();
@@ -197,7 +319,11 @@ export class Cambios {
   sacar(el: Element, props: string[]) {
     const c = this.buscar(el);
     if (!c) return;
-    for (const p of props) delete c.css[p];
+    for (const p of props) {
+      const v = c.css[p];
+      const esta = v && this.vigente(p, v);
+      if (esta) this.dejar(c, p, variantes(v).filter((x) => x !== esta));
+    }
     this.pintar();
   }
 
@@ -281,6 +407,7 @@ export class Cambios {
   // React rehace un pedazo de la página.
   pintar() {
     if (!this.lista_) return this.avisar();
+    if (!this.temaAhora) this.mirarTema();
     const aca = this.aca();
     let reglas = this.mudanzas(aca);
     const conTexto = new Set<Element>();
@@ -292,7 +419,7 @@ export class Cambios {
       const todos = new Set([...grupo, ...grupo.map((x) => this.reflejo(x))]);
       document.querySelectorAll(`[${m}]`).forEach((x) => !todos.has(x) && x.removeAttribute(m));
       todos.forEach((x) => x.hasAttribute(m) || x.setAttribute(m, ""));
-      const cuerpo = Object.entries(c.css).map(([p, v]) => `${p}:${v.despues}!important`).join(";");
+      const cuerpo = Object.entries(c.css).map(([p, v]) => [p, this.vigente(p, v)] as const).filter(([, v]) => v).map(([p, v]) => `${p}:${v!.despues}!important`).join(";");
       if (cuerpo) reglas += `[${m}]{${cuerpo}}\n`;
       c.orden?.nuevo.forEach((viejo, lugar) => {
         reglas += `[${m}]>:nth-child(${viejo + 1}){order:${lugar}!important}\n`;
@@ -308,11 +435,19 @@ export class Cambios {
     this.textos = conTexto;
     if (this.hoja.textContent !== reglas) this.hoja.textContent = reglas;
     this.hoja.disabled = this.antes;
-    if (!this.guardar) return this.avisar();
-    this.lista.length
-      ? localStorage.setItem(GUARDADO, JSON.stringify(this.lista.filter((c) => !vacio(c))))
-      : localStorage.removeItem(GUARDADO);
+    this.anotar();
+    // Un rato después del último cambio, no en cada paso de un arrastre.
+    clearTimeout(this.luego);
+    if (this.lista.length) this.luego = window.setTimeout(() => this.completar().then(() => this.anotar(), () => {}), 400);
     this.avisar();
+  }
+
+  private luego = 0;
+  private anotar() {
+    const lista = this.lista.filter((c) => !vacio(c));
+    try {
+      lista.length ? localStorage.setItem(GUARDADO, JSON.stringify(lista)) : localStorage.removeItem(GUARDADO);
+    } catch {}
   }
 
   revisar() {
@@ -322,61 +457,10 @@ export class Cambios {
 
   irse() {
     this.lista = [];
-    const guardado = this.guardar ? localStorage.getItem(GUARDADO) : null;
+    const guardado = localStorage.getItem(GUARDADO);
     this.pintar();
+    clearTimeout(this.luego);
     if (guardado) localStorage.setItem(GUARDADO, guardado);
     this.hoja.remove();
   }
-}
-
-const LADOS = ["top", "right", "bottom", "left"];
-
-// "padding-top, -right, -bottom, -left de 24 a 32" se cuenta como "padding".
-export function resumen(c: Cambio): { prop: string; antes: string; despues: string }[] {
-  const css = { ...c.css };
-  const filas: { prop: string; antes: string; despues: string }[] = [];
-  for (const base of ["padding", "margin"])
-    for (const [prop, lados] of [[base, LADOS], [`${base}-block`, ["top", "bottom"]], [`${base}-inline`, ["left", "right"]]] as const) {
-      const v = lados.map((l) => css[`${base}-${l}`]);
-      if (v.every((x) => x && x.antes === v[0]?.antes && x.despues === v[0]?.despues)) {
-        filas.push({ prop, ...v[0] });
-        lados.forEach((l) => delete css[`${base}-${l}`]);
-      }
-    }
-  for (const [prop, v] of Object.entries(css)) filas.push({ prop, ...v });
-  return filas;
-}
-
-// Lo que recibe el agente.
-export function pedido(lista: Cambio[]): string {
-  const l: string[] = [
-    t("# Cambios probados en la página", "# Changes tried on the page"),
-    "",
-    t("Los probé en el navegador con el editor de Anti Web Slop. Ningún archivo cambió todavía: escríbelos tú en el código.", "I tried these in the browser with the Anti Web Slop editor. No file has changed yet: write them into the code yourself."),
-    "",
-    t("- Busca cada elemento por su componente y su clase (en CSS Modules, `archivo-module__hash__clase`).", "- Find each element by its component and its class (in CSS Modules, `file-module__hash__class`)."),
-    t("- Si hay una variable o un valor de la escala a 1 o 2 px, usa ese y dímelo.", "- If a variable or a scale value is within 1 or 2 px, use that and tell me."),
-    t("- Si la clase la usan otros elementos y el cambio dice \"solo este\", no los cambies: pregúntame si no hay una forma limpia.", "- If other elements share the class and the change says \"just this one\", leave them alone: ask me if there is no clean way."),
-    t("- Respeta los `clamp()` y los cortes por ancho: lo que probé vale para el ancho que se indica.", "- Keep the `clamp()` values and the breakpoints: what I tried holds for the width shown."),
-    t("- Lo que moví a mano es una prueba de dónde lo quiero, no de cómo hacerlo: llévalo a margen, gap, alineación o grilla, que se sostenga en todos los anchos. Nunca dejes `translate` ni `position: absolute`.", "- What I moved by hand shows where I want it, not how to do it: turn it into margin, gap, alignment or grid that holds at every width. Never leave `translate` or `position: absolute`."),
-    t("- Las notas van con tu criterio. Lo que no se entienda, pregúntalo.", "- Use your judgment on the notes. Ask about anything that is unclear."),
-  ];
-  for (const ruta of new Set(lista.map((c) => c.ruta))) {
-    l.push("", `## ${ruta}`);
-    lista.filter((c) => c.ruta === ruta && !vacio(c)).forEach((c, i) => {
-      l.push("", `### ${i + 1}. ${c.nombre}${c.detalle ? `: "${c.detalle}"` : ""}`, "");
-      l.push(t(`- Elemento: \`${c.etiqueta}\``, `- Element: \`${c.etiqueta}\``));
-      if (c.componentes.length) l.push(t(`- Componente: ${c.componentes.map((x) => `\`${x}\``).join(", dentro de ")}`, `- Component: ${c.componentes.map((x) => `\`${x}\``).join(", inside ")}`));
-      l.push(`- Selector: \`${c.selector}\``, t(`- Ancho de la ventana: ${c.ancho} px`, `- Window width: ${c.ancho} px`));
-      if (c.iguales > 1) l.push(t(`- Alcance: ${c.todos ? `los ${c.iguales} iguales` : `solo este (hay ${c.iguales} iguales)`}`, `- Scope: ${c.todos ? `all ${c.iguales} alike` : `just this one (${c.iguales} alike)`}`));
-      for (const f of resumen(c)) l.push(`- \`${f.prop}\`: ${f.antes || t("nada", "none")} → **${f.despues}**`);
-      if (c.css.translate) l.push(t("  - Lo moví a mano: llévalo a margen, alineación o grilla, no dejes el `translate`.", "  - I moved it by hand: turn it into margin, alignment or grid, do not leave the `translate`."));
-      if (c.css.translate && c.movido?.a === c.css.translate.despues) for (const m of c.movido.lineas) l.push(`  - ${m}`);
-      if (c.mudado) l.push(t(`- Lugar: lo saqué de donde estaba y lo puse ${c.mudado.dice} (\`${c.mudado.a}\`). Mueve su JSX ahí, no lo dupliques, y revisa que los estilos que heredaba sigan valiendo.`, `- Place: I took it out of where it was and put it ${c.mudado.dice} (\`${c.mudado.a}\`). Move its JSX there, do not duplicate it, and check that the styles it inherited still apply.`));
-      if (c.texto) l.push(t(`- Texto: "${c.texto.antes}" → **"${c.texto.despues}"**`, `- Text: "${c.texto.antes}" → **"${c.texto.despues}"**`));
-      if (c.orden) l.push(t(`- Orden de sus hijos: ${c.orden.nuevo.map((n) => c.orden!.quienes[n]).join(", ")}. Cámbialo en el código, no con \`order\`.`, `- Order of its children: ${c.orden.nuevo.map((n) => c.orden!.quienes[n]).join(", ")}. Change it in the code, not with \`order\`.`));
-      for (const n of c.notas) l.push(t(`- Nota${n.junto?.length ? ` (vale también para ${n.junto.map((x) => `\`${x}\``).join(", ")})` : ""}: ${n.texto}`, `- Note${n.junto?.length ? ` (also for ${n.junto.map((x) => `\`${x}\``).join(", ")})` : ""}: ${n.texto}`));
-    });
-  }
-  return l.join("\n") + "\n";
 }

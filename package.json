@@ -1,22 +1,22 @@
 {
-  "name": "@antiwebslop/editor",
-  "version": "0.3.4",
+  "name": "retoque",
+  "version": "1.0.0",
   "private": true,
-  "description": "A visual editor on top of your own dev server: change your site like a canvas and let your coding agent write it into your code.",
+  "description": "Editor visual sobre tu propio servidor de desarrollo: probás cambios en la página y salen como un pedido para tu agente.",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://antiwebslop.com/en/editor",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/antiwebslop/editor.git"
+    "url": "git+https://github.com/lucasfmujica/app-editor.git"
   },
   "bin": {
-    "antiwebslop-editor": "bin/editor.js"
+    "retoque": "bin/editor.js"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "prepare": "npm run build",
     "check": "tsc --noEmit",
-    "test": "node --test test/smoke.test.mjs",
+    "test": "node --test",
     "start": "node bin/editor.js"
   },
   "engines": {
