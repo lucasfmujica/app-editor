@@ -203,25 +203,11 @@ span.chico { font-size: 11px; color: var(--gris); }
 /* La selección hereda el color de la página (en negro no se veía): la del editor es su azul. */
 ::selection { background: color-mix(in srgb, var(--marca) 45%, transparent); color: inherit; }
 .nota textarea::placeholder { color: #7c7c7c; }
-.nota .pie { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px; }
-.aviso { flex: 1; min-width: 0; color: var(--gris); font-size: 11px; }
+.nota .pie { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 8px 8px; }
 .mandar { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--lleno); color: #fff; transition: background-color 0.2s, color 0.2s, scale 0.15s; }
 .mandar:hover { background: var(--marca); }
 .mandar:active { scale: 0.94; }
 .mandar:disabled { background: var(--campo-2); color: #6a6a6a; pointer-events: none; }
-.icono.mic { width: 28px; height: 28px; border-radius: 50%; }
-.mic i { display: none; width: 2px; height: calc(5px + var(--nivel, 0) * 11px); transition: height 0.12s; border-radius: 1px; background: currentColor; animation: late 0.9s ease-in-out infinite alternate; }
-.mic i:nth-of-type(2) { animation-delay: -0.5s; } .mic i:nth-of-type(3) { animation-delay: -0.2s; } .mic i:nth-of-type(4) { animation-delay: -0.7s; }
-.mic.oyendo { display: flex; align-items: center; justify-content: center; gap: 2px; color: var(--marca); background: color-mix(in srgb, var(--marca) 18%, transparent); }
-.oyendo svg { display: none; } .oyendo i { display: block; }
-@keyframes late { from { scale: 1 0.55; } }
-/* Pasando la voz a texto: el botón late hasta que llega. */
-.mic.pensando { color: var(--marca); pointer-events: none; animation: piensa 1s ease-in-out infinite alternate; }
-@keyframes piensa { from { opacity: 0.35; } }
-/* Lo dicho hasta ahí, mientras sigue hablando. */
-.nota textarea { transition: color 0.25s; }
-.nota textarea.provisorio { color: var(--gris); }
-
 .boton { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px; border-radius: 9px; background: var(--campo); font-weight: 500; white-space: nowrap; transition: background-color 0.2s, opacity 0.2s, transform 0.15s; }
 .boton:hover { background: var(--alto); }
 .boton:active { transform: scale(0.97); }
@@ -231,7 +217,7 @@ span.chico { font-size: 11px; color: var(--gris); }
 .boton.claro:hover { background: var(--principal-hover); }
 .boton:disabled { opacity: 0.4; pointer-events: none; }
 
-/* Lo que sale para Claude */
+/* Lo que sale para el agente */
 .lista { overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding: 0 6px 6px; max-height: 46vh; }
 .item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; padding: 8px; border-radius: 10px; text-align: left; transition: background-color 0.2s; }
 .caja:hover .item { background: var(--sobre); }

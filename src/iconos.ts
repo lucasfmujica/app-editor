@@ -1,5 +1,3 @@
-import { isotipo } from "./isotipo";
-
 // Los íconos del editor: línea fina sobre una grilla de 16, como los de una
 // herramienta de diseño. Dibujados para esto, ninguno de librería. Los píxeles
 // quedan para el sitio.
@@ -17,7 +15,6 @@ const dibujos = {
   parejo: '<path d="M2 3v10M14 3v10M4.5 6h7M4.5 10h7"/>',
   ojo: '<path d="M1.6 8S3.9 3.6 8 3.6 14.4 8 14.4 8 12.1 12.4 8 12.4 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="1.9"/>',
   cerrar: '<path d="m4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6"/>',
-  mic: '<rect x="6" y="1.9" width="4" height="7.3" rx="2"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.2"/>',
   subir: '<path d="M13 13H8.7a2.2 2.2 0 0 1-2.2-2.2V3M3.2 6.3 6.5 3l3.3 3.3"/>',
   mandar: '<path d="M8 13V3.2M3.9 7.3 8 3.2l4.1 4.1"/>',
   borrar: '<path d="M2.8 4.5h10.4M6 4.3V2.8h4v1.5M4 4.5l.6 8.7h6.8l.6-8.7"/>',
@@ -49,5 +46,6 @@ export type Icono = keyof typeof dibujos;
 export const icono = (nombre: Icono) =>
   `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${dibujos[nombre]}</svg>`;
 
+// La marca de Retoque: una línea que se corrige y el punto que la mueve.
 export const marca = (lado: number) =>
-  `<svg viewBox="0 0 16 16" width="${lado}" height="${lado}" aria-hidden="true"><path fill="currentColor" d="${isotipo.marca}"/></svg>`;
+  `<svg viewBox="0 0 16 16" width="${lado}" height="${lado}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 11.5c3 0 3.2-6 6-6s2.200 3 5 3"/><circle cx="8.500" cy="5.500" r="2" fill="currentColor" stroke="none"/></svg>`;

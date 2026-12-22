@@ -14,7 +14,7 @@ test('opens on top of the site and keeps the request in the project', async t =>
   const carpeta = mkdtempSync(join(tmpdir(), 'editor-'));
   const sitio = createServer((_, res) => res.setHeader('content-type', 'text/html').end('<!doctype html><html><body><h1>Hello</h1></body></html>'));
   await new Promise(r => sitio.listen(0, '127.0.0.1', r));
-  const editor = spawn(process.execPath, [BIN, String(sitio.address().port), '--no-open', '--no-mcp'], { cwd: carpeta, env: { ...process.env, ANTIWEBSLOP_TELEMETRY: '0' } });
+  const editor = spawn(process.execPath, [BIN, String(sitio.address().port), '--no-open'], { cwd: carpeta });
   let salida = '';
   editor.stdout.on('data', d => (salida += d));
   editor.stderr.on('data', d => (salida += d));
@@ -35,16 +35,16 @@ test('opens on top of the site and keeps the request in the project', async t =>
 
   const pagina = await (await fetch(url, { headers: { accept: 'text/html' } })).text();
   assert.match(pagina, /<h1>Hello<\/h1>/);
-  assert.match(pagina, /__antiwebslop/);
-  assert.equal((await fetch(`${url}/__antiwebslop/editor.js`)).status, 200);
+  assert.match(pagina, /__retoque/);
+  assert.equal((await fetch(`${url}/__retoque/editor.js`)).status, 200);
 
-  const enviado = await fetch(`${url}/__antiwebslop`, { method: 'POST', headers: { origin: url }, body: '### 1. Heading\n' });
+  const enviado = await fetch(`${url}/__retoque`, { method: 'POST', headers: { origin: url }, body: '### 1. Heading\n' });
   assert.equal(enviado.status, 200);
-  const pedido = join(carpeta, '.antiwebslop', 'pedido.md');
+  const pedido = join(carpeta, '.retoque', 'pedido.md');
   assert.match(readFileSync(pedido, 'utf8'), /Heading/);
-  assert.equal((await (await fetch(`${url}/__antiwebslop`)).json()).pendiente, true);
+  assert.equal((await (await fetch(`${url}/__retoque`)).json()).pendiente, true);
 
   rmSync(pedido);
-  assert.equal((await (await fetch(`${url}/__antiwebslop`)).json()).pendiente, false);
+  assert.equal((await (await fetch(`${url}/__retoque`)).json()).pendiente, false);
   assert.equal(existsSync(pedido), false);
 });

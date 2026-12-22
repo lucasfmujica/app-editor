@@ -1,15 +1,15 @@
-import { agentes } from "./agentes";
-import { Cambios, pedido, resumen, vacio, type Cambio, type Nota } from "./cambios";
+import { Cambios, vacio, type Cambio, type Nota } from "./cambios";
 import { cerrarColor, type Mando } from "./controles";
 import { estilos } from "./estilos";
 import { alCuadro, arrastrar, h } from "./h";
 import { icono, marca } from "./iconos";
 import { ponerIdioma, t } from "./idioma";
 import { corrido, medida, moverA, panelDe } from "./panel";
+import { pedido, resumen } from "./pedido";
 import { color, debajo, detalle, entero, hex, iguales, nombre, selector, soloTexto, textoPropio } from "./pagina";
 
 // El editor visual: se elige algo de la página, se prueba (tamaño, aire,
-// esquinas, color, lugar) o se le deja una nota, y sale todo junto para Claude.
+// esquinas, color, lugar) o se le deja una nota, y sale todo junto para tu agente.
 // No depende de React: se monta en un shadow root propio.
 
 type El = HTMLElement;
@@ -24,7 +24,7 @@ const redondo = Math.round;
 // Sin ningún fondo, lo que pide su color-scheme (sin nada, el navegador pinta
 // blanco).
 function fondoEn(x: number, y: number): boolean | null {
-  let el: Element | null = document.elementsFromPoint(x, y).find((e) => !e.closest("[data-antiwebslop-editor]")) ?? null;
+  let el: Element | null = document.elementsFromPoint(x, y).find((e) => !e.closest("[data-retoque]")) ?? null;
   for (; el; el = el.parentElement) {
     const c = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.map(Number);
     if (c && c.length >= 3 && (c.length < 4 || c[3] > 0.5)) return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 140;
@@ -44,19 +44,14 @@ function paginaClara(): boolean {
   return esquema.includes("light") && matchMedia("(prefers-color-scheme: light)").matches;
 }
 
-// `demo` (la pestaña de /editor, EditorDemo.tsx): el mismo editor, pero no
-// guarda nada ni deja el pedido en el proyecto; el envío hace de cuenta que el
-// agente contestó a los 2,5 s.
-// `base`: dónde están el buzón y el dictado. En este sitio, las rutas de Next
-// (app/api/editor); con `npx antiwebslop editor`, el proxy del paquete
-// (antiwebslop/lib/editor.js), que los sirve en /__antiwebslop.
+// `base`: dónde está el buzón que sirve el proxy (lib/editor.js).
 // Si la página ya tiene un editor (el proxy sobre este mismo sitio), no monta otro.
-export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: boolean; idioma?: string; base?: string } = {}): () => void {
-  if (document.querySelector("[data-antiwebslop-editor]")) return () => {};
+export function montar({ base = "/__retoque" }: { base?: string } = {}): () => void {
+  if (document.querySelector("[data-retoque]")) return () => {};
   const api = base;
-  ponerIdioma(idioma);
+  ponerIdioma();
   const anfitrion = document.createElement("div");
-  anfitrion.setAttribute("data-antiwebslop-editor", "");
+  anfitrion.setAttribute("data-retoque", "");
   const sombra = anfitrion.attachShadow({ mode: "open" });
   const hoja = h("style");
   hoja.textContent = estilos;
@@ -79,18 +74,17 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
   let alt = false;
   // Lo enviado sobrevive a la recarga que hace el servidor cuando el agente guarda
   // un archivo: si no, la prueba quedaba puesta encima del código nuevo.
-  const ENVIADO = "antiwebslop-editor-enviado";
+  const ENVIADO = "retoque-enviado";
   let enviado: Record<number, string> | null = null;
   try {
-    if (!demo) enviado = JSON.parse(localStorage.getItem(ENVIADO) ?? "null");
+    enviado = JSON.parse(localStorage.getItem(ENVIADO) ?? "null");
   } catch {}
   const anotarEnviado = (foto: typeof enviado) => {
     enviado = foto;
     try {
-      if (!demo) foto ? localStorage.setItem(ENVIADO, JSON.stringify(foto)) : localStorage.removeItem(ENVIADO);
+      foto ? localStorage.setItem(ENVIADO, JSON.stringify(foto)) : localStorage.removeItem(ENVIADO);
     } catch {}
   };
-  let enviadoEn = 0;
   let sabeElegir = false;
 
   // ————— Lo que se dibuja sobre la página
@@ -129,7 +123,7 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
   const bAntes = boton("ojo", t("Ver cómo era (A)", "See the original (A)"), () => verAntes(!cambios.antes));
   const bEnviar = h("button", { type: "button", clase: "boton claro enviar", title: t("Ver los cambios (E)", "See the changes (E)"), click: () => verEnvio(!envio.classList.contains("va")) }, t("Enviar", "Send"), cuenta);
   // La barra se lleva a cualquier esquina y se queda ahí.
-  const ESQUINA = "antiwebslop-editor-esquina";
+  const ESQUINA = "retoque-esquina";
   let llevada = false;
   const aEsquina = (izq: boolean, arriba: boolean) => {
     raiz.classList.toggle("izq", izq);
@@ -157,7 +151,7 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
         barra.style.translate = "";
         aEsquina(izq, arriba);
         try {
-          if (!demo) localStorage.setItem(ESQUINA, `${izq ? "izq" : ""} ${arriba ? "arriba" : ""}`);
+          localStorage.setItem(ESQUINA, `${izq ? "izq" : ""} ${arriba ? "arriba" : ""}`);
         } catch {}
         const ahora = barra.getBoundingClientRect();
         const ancla = izq ? "left" : "right";
@@ -169,7 +163,7 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
   });
   const raiz = h("div", { clase: "ed" }, capa, marcoEncima, hermanos, tambien, dibujos, marco, guias, pines, panel, envio, pista, barra, tip);
   try {
-    const e = (demo ? null : localStorage.getItem(ESQUINA)) ?? "";
+    const e = localStorage.getItem(ESQUINA) ?? "";
     aEsquina(e.includes("izq"), e.includes("arriba"));
   } catch {}
   sombra.append(hoja, raiz);
@@ -255,7 +249,7 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
     refrescos: [],
   };
 
-  const cambios = new Cambios(() => queueMicrotask(refrescar), !demo);
+  const cambios = new Cambios(() => queueMicrotask(refrescar));
   const [ponerUno, sacarUno] = [cambios.poner.bind(cambios), cambios.sacar.bind(cambios)];
   cambios.poner = (el, props) => {
     ponerUno(el, props);
@@ -272,9 +266,7 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
   const frenar = () => {
     for (const a of document.getAnimations()) {
       const de = (a.effect as KeyframeEffect | null)?.target;
-      // Lo marcado con data-antiwebslop-sigue no se frena (la cinta de atajos
-      // de /editor, que tiene que girar siempre).
-      if (a.playState !== "running" || !de || de.getRootNode() === sombra || de.closest("[data-antiwebslop-sigue]")) continue;
+      if (a.playState !== "running" || !de || de.getRootNode() === sombra) continue;
       a.pause();
       pausa?.anims.push(a);
     }
@@ -871,31 +863,12 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
     el.addEventListener("blur", fin, { once: true });
   }
 
-  // ————— Notas, escritas o habladas
-  // Whisper oye en mono a 16 kHz: cada muestra es el promedio de su tramo.
-  function a16k(trozos: Float32Array[], hz: number) {
-    const largo = trozos.reduce((n, t) => n + t.length, 0);
-    const todo = new Float32Array(largo);
-    let en = 0;
-    for (const t of trozos) (todo.set(t, en), (en += t.length));
-    const paso = hz / 16000;
-    const sale = new Float32Array(Math.floor(largo / paso));
-    for (let i = 0; i < sale.length; i++) {
-      const de = Math.floor(i * paso);
-      const a = Math.max(de + 1, Math.floor((i + 1) * paso));
-      let suma = 0;
-      for (let j = de; j < a; j++) suma += todo[j];
-      sale[i] = suma / (a - de);
-    }
-    return sale;
-  }
+  // ————— Notas
   let compositor: HTMLElement | null = null;
-  let callar: (() => void) | null = null;
-  let voz: Worker | null = null;
   let pinNuevo: HTMLElement | null = null;
 
-  // Una nota con algo escrito o grabando no se cierra por un clic afuera ni por
-  // cambiar de herramienta: se pierde lo dicho. Se cierra
+  // Una nota con algo escrito no se cierra por un clic afuera ni por
+  // cambiar de herramienta: se pierde lo escrito. Se cierra
   // con la X, Escape o al agregarla; acá solo se sacude y vuelve el foco.
   let pendiente: (() => boolean) | null = null;
   function soltarNota() {
@@ -909,7 +882,6 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
 
   function cerrarNota() {
     pendiente = null;
-    callar?.();
     const c = compositor;
     compositor = null;
     if (c) encima = null;
@@ -922,13 +894,11 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
   function escribirNota(el: El, x: number, y: number, ya?: { c: Cambio; n: Nota }, volver = false) {
     cerrarNota();
     encima = el;
-    const texto = h("textarea", { "aria-label": t("Nota para Claude", "Note for Claude") });
+    const texto = h("textarea", { "aria-label": t("Nota para tu agente", "Note for your agent") });
     texto.placeholder = t("¿Qué cambiarías aquí?", "What would you change here?");
     texto.rows = 1;
     texto.value = ya?.n.texto ?? "";
-    const aviso = h("span", { clase: "aviso", role: "status" });
     const ok = h("button", { type: "button", clase: "mandar", title: ya ? t("Guardar (Enter)", "Save (Enter)") : t("Agregar (Enter)", "Add (Enter)"), "aria-label": ya ? t("Guardar", "Save") : t("Agregar", "Add"), html: icono("mandar"), click: guardar });
-    const bMic = h("button", { type: "button", clase: "icono chico mic", title: t("Dictar", "Dictate"), "aria-label": t("Dictar", "Dictate"), html: `${icono("mic")}<i></i><i></i><i></i><i></i>`, click: () => (callar ? callar() : dictar()) });
     const activar = () => {
       ok.disabled = !texto.value.trim();
       texto.style.height = "0";
@@ -949,112 +919,6 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
       if (!volver && !ya) return;
       usar("editar");
     }
-    // El dictado: graba el micrófono y lo transcribe en la propia página con
-    // Whisper (el dictado del navegador solo anda en Chrome y Safari). Las
-    // piezas las sirve `${api}/voz` desde esta computadora.
-    async function dictar() {
-      const decir = (x: string) => (aviso.textContent = x);
-      decir("");
-      const flujo = await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null);
-      if (!flujo) return void decir(t("Falta el permiso del micrófono para esta página.", "This page needs permission to use the microphone."));
-      if (compositor !== caja) return flujo.getTracks().forEach((p) => p.stop());
-      const obrero = (voz ??= new Worker(`${api}/voz/obrero.js`, { type: "module" }));
-      const ctx = new AudioContext();
-      const fuente = ctx.createMediaStreamSource(flujo);
-      const nodo = ctx.createScriptProcessor(2048, 1, 1);
-      const trozos: Float32Array[] = [];
-      let muestras = 0;
-      let pico = 0;
-      nodo.onaudioprocess = (e) => {
-        const t = new Float32Array(e.inputBuffer.getChannelData(0));
-        let suma = 0;
-        for (const v of t) (pico = Math.max(pico, Math.abs(v)), (suma += v * v));
-        // Las barras del botón siguen la voz.
-        bMic.style.setProperty("--nivel", Math.min(1, Math.sqrt(suma / t.length) * 9).toFixed(2));
-        trozos.push(t);
-        muestras += t.length;
-      };
-      fuente.connect(nodo);
-      nodo.connect(ctx.destination);
-      const base = texto.value.trim();
-      const idioma = (document.documentElement.lang || navigator.language || "es").slice(0, 2).toLowerCase();
-      const antes = texto.placeholder;
-      const desde = Date.now();
-      let listo = false; // el modelo ya cargó
-      let rapido = false; // con WebGPU alcanza para ir mostrando lo que se dice
-      let baja = -1;
-      let cerrada = false;
-      let ocupado = false;
-      let pedido = 0;
-      let ultimo = 0; // el pedido que cierra
-      let visto = 0; // muestras ya mandadas a transcribir
-      const mostrar = (dicho: string, provisorio: boolean) => {
-        texto.value = [base, dicho].filter(Boolean).join(" ");
-        texto.classList.toggle("provisorio", provisorio);
-        activar();
-        texto.scrollTop = texto.scrollHeight;
-      };
-      const soltar = () => {
-        clearInterval(reloj);
-        obrero.removeEventListener("message", oye);
-        texto.readOnly = false;
-        texto.placeholder = antes;
-        texto.classList.remove("provisorio");
-        bMic.classList.remove("pensando");
-      };
-      const oye = (e: MessageEvent<{ baja?: number; listo?: boolean; rapido?: boolean; n?: number; texto?: string; error?: string }>) => {
-        const d = e.data;
-        if (d.baja !== undefined) baja = d.baja;
-        if (d.listo) (listo = true), (rapido = !!d.rapido);
-        if (cerrada && (d.baja !== undefined || d.listo)) decir(listo ? t("Pasando tu voz a texto…", "Turning your voice into text…") : t(`Bajando el dictado, solo esta vez: ${baja}%`, `Downloading dictation, just this once: ${baja}%`));
-        if (d.n === undefined) return;
-        ocupado = false;
-        if (d.n !== ultimo) return void (!cerrada && d.texto && mostrar(d.texto, true));
-        soltar();
-        decir(d.error ? t("No se pudo pasar a texto. Prueba de nuevo.", "Could not turn it into text. Try again.") : d.texto ? "" : t("No se escuchó nada.", "Nothing was heard."));
-        mostrar(d.texto ?? "", false);
-        if (compositor === caja) texto.focus({ preventScroll: true });
-      };
-      obrero.addEventListener("message", oye);
-      obrero.postMessage({});
-      // Mientras habla: el tiempo, y cada tanto lo dicho hasta ahí, en gris.
-      const reloj = setInterval(() => {
-        if (cerrada) return;
-        const s = Math.floor((Date.now() - desde) / 1000);
-        const tiempo = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-        decir(listo || baja < 0 ? t(`Te escucho ${tiempo}`, `Listening ${tiempo}`) : baja < 100 ? t(`Te escucho ${tiempo}. Bajando el dictado: ${baja}%`, `Listening ${tiempo}. Downloading dictation: ${baja}%`) : t(`Te escucho ${tiempo}. Preparando el dictado…`, `Listening ${tiempo}. Getting dictation ready…`));
-        const hz = ctx.sampleRate;
-        if (!rapido || ocupado || pico < 0.01 || muestras - visto < hz * 1.2 || muestras > hz * 28) return;
-        visto = muestras;
-        ocupado = true;
-        const audio = a16k(trozos, hz);
-        obrero.postMessage({ n: ++pedido, audio, idioma }, [audio.buffer]);
-      }, 250);
-      texto.readOnly = true;
-      texto.placeholder = t("Habla, te escucho…", "Go ahead, I am listening…");
-      decir(t("Te escucho 0:00", "Listening 0:00"));
-      callar = () => {
-        callar = null;
-        cerrada = true;
-        bMic.classList.remove("oyendo");
-        bMic.title = t("Dictar", "Dictate");
-        flujo.getTracks().forEach((p) => p.stop());
-        nodo.disconnect();
-        const audio = a16k(trozos, ctx.sampleRate);
-        void ctx.close();
-        if (compositor !== caja) return soltar();
-        if (audio.length < 16000 * 0.3 || pico < 0.01) {
-          soltar();
-          mostrar("", false);
-          return void decir(t("No se escuchó nada.", "Nothing was heard."));
-        }
-        bMic.classList.add("pensando");
-        decir(listo ? t("Pasando tu voz a texto…", "Turning your voice into text…") : baja < 0 ? t("Preparando el dictado…", "Getting dictation ready…") : t(`Bajando el dictado, solo esta vez: ${baja}%`, `Downloading dictation, just this once: ${baja}%`));
-        obrero.postMessage({ n: (ultimo = ++pedido), audio, idioma }, [audio.buffer]);
-      };
-      bMic.classList.add("oyendo");
-      bMic.title = t("Terminar", "Stop");
-    }
     texto.addEventListener("input", activar);
     texto.addEventListener("keydown", (e) => {
       e.stopPropagation();
@@ -1074,10 +938,10 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
         } }),
         h("button", { type: "button", clase: "icono chico", title: t("Cerrar (Esc)", "Close (Esc)"), "aria-label": t("Cerrar", "Close"), html: icono("cerrar"), click: cerrarNota })),
       texto,
-      h("div", { clase: "pie" }, bMic, aviso, ok));
+      h("div", { clase: "pie" }, ok));
     caja.addEventListener("pointerdown", (e) => !(e.target as Element).closest("textarea, button") && e.preventDefault());
     compositor = caja;
-    pendiente = () => !!callar || texto.value.trim() !== (ya?.n.texto ?? "");
+    pendiente = () => texto.value.trim() !== (ya?.n.texto ?? "");
     raiz.append(caja);
     activar();
     if (!ya) {
@@ -1108,7 +972,7 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
     pines.replaceChildren(...enPines.map((p) => p.pin));
   }
 
-  // ————— Enviar a Claude
+  // ————— Enviar al agente
   function verEnvio(si: boolean) {
     if (si === envio.classList.contains("va")) return;
     if (si && !soltarNota()) return;
@@ -1160,14 +1024,14 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
         enviado && h("p", {}, h("i", { html: icono("listo") }), t("Enviado. Pídele que lo aplique.", "Sent. Ask it to apply the changes.")),
         h("div", {},
           h("button", { type: "button", clase: "boton solo", title: t("Copiar el pedido", "Copy the request"), "aria-label": t("Copiar el pedido", "Copy the request"), html: icono("copiar"), click: copiar }),
-          h("button", { type: "button", clase: "boton claro", title: t("Enviar (Cmd Enter)", "Send (Cmd Enter)"), click: enviar }, h("i", { html: agentes() }), enviado ? t("Enviar de nuevo", "Send again") : t("Enviar a tu agente", "Send to your agent")))));
+          h("button", { type: "button", clase: "boton claro", title: t("Enviar (Cmd Enter)", "Send (Cmd Enter)"), click: enviar }, enviado ? t("Enviar de nuevo", "Send again") : t("Enviar a tu agente", "Send to your agent")))));
     envio.querySelector(".lista")!.scrollTop = alto;
   }
 
   // Copiar avisa en el mismo botón: el ícono pasa a ser un tilde un momento.
   async function copiar(e: Event) {
     const b = e.currentTarget as HTMLElement;
-    const ok = await navigator.clipboard.writeText(pedido(cambios.lista)).then(() => true, () => false);
+    const ok = await navigator.clipboard.writeText(pedido(cambios.lista, { proyecto: null, cortes: [] })).then(() => true, () => false);
     if (!ok) return decir(t("No se pudo copiar. Prueba con Enviar.", "Could not copy. Try Send."));
     b.innerHTML = icono("listo");
     b.classList.add("hecho");
@@ -1179,25 +1043,16 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
 
   async function enviar() {
     const foto = Object.fromEntries(cambios.lista.map((c) => [c.id, JSON.stringify(c)]));
-    const cuerpo = `${pedido(cambios.lista)}\n---\n${t("Cuando termines, borra este archivo (`.antiwebslop/pedido.md`) o llama a `editor_request` del MCP antiwebslop con `applied: true`: así el editor sabe que ya está y saca la prueba de la página.", "When you are done, delete this file (`.antiwebslop/pedido.md`) or call `editor_request` from the antiwebslop MCP with `applied: true`: that tells the editor it is done, and it takes the trial off the page.")}\n`;
-    const ok = demo || (await fetch(api, { method: "POST", body: cuerpo }).then((r) => r.ok, () => false));
+    const cuerpo = `${pedido(cambios.lista, { proyecto: null, cortes: [] })}\n---\n${t("Cuando termines, borrá este archivo: así el editor sabe que ya está y saca la prueba de la página.", "When you are done, delete this file: that tells the editor it is done, and it takes the trial off the page.")}\n`;
+    const ok = (await fetch(api, { method: "POST", body: cuerpo }).then((r) => r.ok, () => false));
     if (!ok) return decir(t("No se pudo dejar el pedido. Usa Copiar.", "Could not leave the request. Use Copy."));
     anotarEnviado(foto);
-    enviadoEn = Date.now();
     pintarEnvio();
   }
 
-  // Claude borra el pedido cuando lo aplicó: la prueba se va y queda el código nuevo.
+  // El agente borra el pedido cuando lo aplicó: la prueba se va y queda el código nuevo.
   const buzon = window.setInterval(async () => {
     if (!enviado) return;
-    if (demo) {
-      // La prueba queda a la vista hasta que la demo limpia: en la vida real ya estaría en el código.
-      if (Date.now() - enviadoEn < 2500) return;
-      enviado = null;
-      verEnvio(false);
-      elegir(null);
-      return decir(t("Tu agente ya lo escribió en el código.", "Your agent already wrote it into the code."));
-    }
     const r = await fetch(api).then((x) => (x.ok ? x.json() : null), () => null);
     if (!r || r.pendiente || !enviado) return;
     const foto = enviado;
@@ -1205,19 +1060,7 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
     cambios.lista = cambios.lista.filter((c) => foto[c.id] !== JSON.stringify(c));
     cambios.pintar();
     decir(t("Tu agente ya lo escribió en el código.", "Your agent already wrote it into the code."));
-  }, demo ? 500 : 2000);
-  // La demo vuelve a empezar: todo como recién abierto.
-  const limpiar = () => {
-    enviado = null;
-    cerrarNota();
-    verEnvio(false);
-    cambios.vaciar();
-    usar("editar");
-    elegir(null);
-    pista.classList.remove("va");
-  };
-  if (demo) addEventListener("antiwebslop-editor-limpiar", limpiar);
-
+  }, 2000);
   function deshacer(adelante: boolean) {
     cambios.ir(adelante);
   }
@@ -1442,9 +1285,7 @@ export function montar({ demo = false, idioma, base = "/api/editor" }: { demo?: 
     cancelAnimationFrame(cuadro);
     clearInterval(buzon);
     clearTimeout(reloj);
-    callar?.();
     pausar(false);
-    removeEventListener("antiwebslop-editor-limpiar", limpiar);
     removeEventListener("wheel", rueda, true);
     removeEventListener("keydown", tecla, true);
     removeEventListener("keyup", suelta, true);
