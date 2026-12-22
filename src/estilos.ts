@@ -258,7 +258,7 @@ span.chico { font-size: 11px; color: var(--gris); }
 .enviar.nada { max-width: 0; padding: 0; opacity: 0; visibility: hidden; }
 .enviar span:not(:empty) { margin-left: 5px; color: #6b6b6b; }
 
-.pista { position: absolute; left: 50%; bottom: 24px; translate: -50% 0; width: max-content; max-width: calc(100vw - 40px); padding: 9px 13px; border-radius: 14px; background: var(--tarjeta); border: 1px solid transparent; color: var(--tinta);
+.pista { position: absolute; left: 50%; bottom: 76px; translate: -50% 0; width: max-content; max-width: min(440px, calc(100vw - 40px)); overflow-wrap: anywhere; padding: 9px 13px; border-radius: 14px; background: var(--tarjeta); border: 1px solid transparent; color: var(--tinta);
   opacity: 0; transform: translateY(6px); transition: opacity 0.3s var(--curva), transform 0.3s var(--curva); }
 .pista.va { opacity: 1; transform: none; }
 .tip { position: absolute; left: 0; top: 0; translate: 0 -100%; display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 9px; border: 1px solid transparent; border-radius: 9px; background: var(--tarjeta);

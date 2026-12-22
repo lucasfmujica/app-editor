@@ -1,5 +1,7 @@
 // El cuadro de verdad: el editor sigue dibujando aunque la página esté en pausa.
-const real = window.requestAnimationFrame.bind(window);
+// `__retoqueCuadro` lo pone el proxy antes que nada (lib/editor.js): el requestAnimationFrame de siempre y el interruptor de la página.
+export const cuadros = (window as unknown as { __retoqueCuadro?: { pedir: typeof requestAnimationFrame; pausar: (si: boolean) => void } }).__retoqueCuadro;
+const real = cuadros?.pedir ?? window.requestAnimationFrame.bind(window);
 export const alCuadro = (f: FrameRequestCallback) => real(f);
 
 type Hijo = Node | string | null | undefined | false;

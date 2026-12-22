@@ -2,7 +2,7 @@ import type { Proyecto } from "./contratos";
 import { Cambios, huella, vacio, type Cambio, type Nota } from "./cambios";
 import { cerrarColor, type Mando } from "./controles";
 import { estilos } from "./estilos";
-import { alCuadro, arrastrar, h } from "./h";
+import { alCuadro, cuadros, arrastrar, h } from "./h";
 import { icono, marca } from "./iconos";
 import { ponerIdioma, t } from "./idioma";
 import { corrido, medida, moverA, panelDe } from "./panel";
@@ -270,8 +270,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   };
 
   // ————— Pausar la página: animaciones, videos y lo que se mueve cuadro a cuadro.
-  const cuadroDeLaPagina = window.requestAnimationFrame;
-  let pausa: { anims: Animation[]; videos: HTMLVideoElement[]; cola: FrameRequestCallback[] } | null = null;
+  let pausa: { anims: Animation[]; videos: HTMLVideoElement[] } | null = null;
   const frenar = () => {
     for (const a of document.getAnimations()) {
       const de = (a.effect as KeyframeEffect | null)?.target;
@@ -284,18 +283,17 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     if (si === !!pausa) return;
     bPausa.ariaPressed = String(si);
     if (si) {
-      const p: NonNullable<typeof pausa> = (pausa = { anims: [], videos: [], cola: [] });
+      const p: NonNullable<typeof pausa> = (pausa = { anims: [], videos: [] });
       frenar();
       document.querySelectorAll("video").forEach((v) => !v.paused && (v.pause(), p.videos.push(v)));
-      window.requestAnimationFrame = (f) => p.cola.push(f) * -1;
+      cuadros?.pausar(true);
       return decir(t("Página en pausa. Tocá de nuevo o la P para seguir.", "Page paused. Click again or press P to resume."), 3000);
     }
     const p = pausa!;
     pausa = null;
-    window.requestAnimationFrame = cuadroDeLaPagina;
+    cuadros?.pausar(false);
     p.anims.forEach((a) => a.playState === "paused" && a.play());
     p.videos.forEach((v) => void v.play().catch(() => {}));
-    p.cola.forEach((f) => alCuadro(f));
     pista.classList.remove("va");
   }
   // En pausa el scroll suave de la página no corre: la rueda vuelve a ser la del navegador.
@@ -1060,7 +1058,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     if (!cambios.cuantos()) return;
     if (!(await alPortapapeles(armar()))) return decir(t("No se pudo copiar. Probá con Guardar.", "Could not copy. Try Save."));
     copiado = firmaDeTodo();
-    decir(t("Copiado. Pegáselo a tu agente y, cuando termine, borrá la prueba con el tacho.", "Copied. Paste it to your agent and, once it is done, clear the trial with the bin."), 5000);
+    decir(t("Copiado. Cuando tu agente termine, limpiá la prueba con el tacho.", "Copied. Once your agent is done, clear the trial with the bin."), 5000);
     refrescar();
   }
 
