@@ -53,3 +53,6 @@ export function pedido(lista: Cambio[], _contexto: Contexto): string {
   }
   return l.join("\n") + "\n";
 }
+
+export const cierreGuardado = (archivo: string) => archivo;
+export const avisoGuardado = (archivo: string) => archivo;

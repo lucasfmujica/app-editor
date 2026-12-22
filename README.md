@@ -1,75 +1,66 @@
-# Anti Web Slop editor
+# Retoque
 
-Some changes are hard to prompt: "make the title a bit bigger", "no, a bit less". This editor opens on top of your own site in localhost, you change things like on a canvas, and your coding agent writes them into your code.
+Editor visual personal: se abre encima de tu propio sitio en localhost, cambiás cosas como en un lienzo y sale un pedido en Markdown para que tu agente (Claude Code, Cursor, Codex) lo escriba en el código.
 
-![The editor on a pizzeria's site: the title gets bigger and turns red, a button gets new text and swaps places, a note asks for an animation, and the agent writes it all into the code.](media/demo.webp)
+Nunca edita tus archivos ni deja nada adentro de tu proyecto.
 
-```bash
-npx antiwebslop editor
-```
+## Instalar
 
-Run it in your project's folder with your dev server running. Free, no account. Needs Node 20 or later.
-
-[Try it in your browser](https://antiwebslop.com/en/editor) before installing anything.
-
-## What you can do
-
-**Change it by hand.** Move things, and change size, spacing, corners, color, order and text, right on your page. Compare before and after whenever you want.
-
-![The title selected, with its panel and the color picker showing the colors already on the page.](media/change.jpg)
-
-**Leave a note.** For what you can't do by hand, on the exact spot, typed or spoken.
-
-![A note on one of the pizza slices, asking for the slices to jump on hover.](media/note.jpg)
-
-**Send it.** Everything goes in one message. Then tell your agent "apply the editor request".
-
-![The list of changes, with the before and after of each one, and the button to send them to the agent.](media/send.jpg)
-
-The editor never touches your files. Send leaves the request in `.antiwebslop/pedido.md` in your project, with the selector, the component and the before and after of each change. Your agent reads it and writes it the way your project already does things. When it's done, the trial comes off the page.
-
-It works with Claude Code, Cursor, Codex or any agent that can read a file. You can also copy the request and paste it.
-
-## Options
-
-```bash
-npx antiwebslop editor 5173                           # tell it the port
-npx antiwebslop editor http://localhost:3000/pricing  # or the page
-```
-
-- `--no-open`: don't open the browser.
-- `--no-mcp`: don't add the MCP. If Claude Code is installed and doesn't have it, the editor runs `claude mcp add antiwebslop -- npx -y antiwebslop mcp`, so your agent can read requests with the `editor_request` tool.
-
-Add `.antiwebslop/` to your `.gitignore`.
-
-## How it works
-
-A local proxy passes everything through to your dev server, hot reload included, and adds one script to each page. Nothing gets installed in your project. It finds Next, Vite, Astro, Remix, Angular, Django, Rails and others on their usual ports.
-
-Dictation runs Whisper inside your browser, so your voice never leaves your computer. The first time, it downloads the model (250 to 500 MB) to `~/.cache/antiwebslop`.
-
-## Usage count
-
-It counts its use anonymously: first run on a computer, each time it opens, when it finds no dev server, when you send a request (only how many elements and notes it has) and when your agent finishes it (how many minutes it took). Each one carries the version, Node version, operating system, language and a random number for your computer. It never sends your code, your text, your notes, your folder or your site's address. It tells you the first time, before sending anything, and it's off in CI. All of it is in [`lib/uso.js`](lib/uso.js).
-
-Turn it off with `npx antiwebslop telemetry off`, `ANTIWEBSLOP_TELEMETRY=0` or `DO_NOT_TRACK=1`.
-
-## Run it from here
+Necesita Node 20 o más. Desde la carpeta de este repo:
 
 ```bash
 npm install
-npm run build
-npm start -- 3000
 ```
 
-- `src/`: the editor, plain TypeScript with no framework.
-- `lib/editor.js`: the proxy. `lib/editor/servidor.mjs`: the request file and dictation.
-- `lib/pedido.js`: the `editor_request` tool.
+```bash
+npm link
+```
 
-Issues and pull requests are welcome, in English or Spanish: [CONTRIBUTING.md](CONTRIBUTING.md) has the details. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+`npm install` ya compila. Después de tocar `src/`, corré `npm run build` y recargá la página.
 
-## License
+## Usar
 
-MIT for the code. The Anti Web Slop name and logo aren't included: if you publish your own version, use yours.
+En la carpeta de tu proyecto, con el servidor de desarrollo andando:
 
-The `antiwebslop` npm package also brings the [Anti Web Slop MCP](https://antiwebslop.com/en/mcp), with its design library and the Slop Score. That part isn't in this repo and needs an account.
+```bash
+retoque
+```
+
+```bash
+retoque 5173
+```
+
+```bash
+retoque http://localhost:3000/precios --no-open
+```
+
+Sin argumentos busca los puertos comunes. `--no-open` no abre el navegador.
+
+- **Alt E** abre y cierra. **V** editar, **C** nota, **H** usar la página, **P** pausar, **A** ver cómo era, **E** lista de cambios.
+- **Copiar pedido (Cmd Enter)** es lo principal: el texto se entiende solo y se pega en cualquier agente. Anda también si solo dejaste notas.
+- **Guardar (S)** lo deja en `/tmp/retoque/<proyecto>-<hash>/pedido.md` y copia el aviso de una línea. El hash sale de la ruta de la carpeta, así que cada worktree tiene el suyo. Cuando el agente borra el archivo, la prueba sale de la página.
+
+## Qué lleva el pedido
+
+- Archivo y línea en desarrollo con React 18 o 19 (Vite, Next 15 y 16), componente, selector y ancho de la ventana según los cortes reales de la página.
+- Los tokens, variables CSS o clases del proyecto que dan ese mismo valor, y la regla de usarlos en vez de escribir el número.
+- El tema activo, claro u oscuro, en cada cambio de color.
+- Qué reglas leer (`CLAUDE.md`, `AGENTS.md`) y, si hay archivos de traducciones, que los textos van ahí.
+
+## Si la página pide login
+
+Entrá primero en el puerto de siempre y después abrí el del editor: en localhost las cookies valen para todos los puertos. Entrar desde el puerto del editor puede fallar si la app solo acepta su propio origen.
+
+## Desarrollo
+
+```bash
+npm run check && npm run build && npm test
+```
+
+- `src/`: el editor, TypeScript sin framework ni dependencias.
+- `lib/editor.js`: el proxy. `lib/buzon.mjs`: el archivo temporal. `lib/proyecto.mjs`: lo que lee del proyecto.
+- `scripts/navegador.mjs`: prueba el editor en Chromium sobre cinco entornos reales.
+
+## Licencia
+
+MIT. Parte del código del editor de Anti Web Slop; su aviso de copyright sigue en [LICENSE](LICENSE).

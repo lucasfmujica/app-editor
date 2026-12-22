@@ -4,6 +4,7 @@ import { h } from "./h";
 import { icono, type Icono } from "./iconos";
 import { t } from "./idioma";
 import { detalle, iguales, nombre, tieneTexto, usados } from "./pagina";
+import { sugeridos } from "./tokens";
 
 const LADOS = ["top", "right", "bottom", "left"] as const;
 const px = (v: string) => Math.round(parseFloat(v) * 100) / 100 || 0;
@@ -47,6 +48,7 @@ export function panelDe(el: HTMLElement | SVGElement, cambios: Cambios, m: Mando
 }) {
   const e = getComputedStyle(el);
   const poner = (props: Record<string, string>) => cambios.poner(el, props);
+  const del = (prop: string, max = 8) => () => sugeridos(el, prop, max);
   const tocados = () => cambios.buscar(el)?.css ?? {};
 
   const fila = (texto: string, props: string[], ...controles: (Node | false)[]) => {
@@ -71,9 +73,9 @@ export function panelDe(el: HTMLElement | SVGElement, cambios: Cambios, m: Mando
     const min = base === "padding" ? 0 : -400;
     const ver = () => usados(props);
     const par = (signo: Icono, titulo: string, a: number, b: number) =>
-      campo(m, { signo, titulo, min, usados: ver, leer: () => (lado(a) === lado(b) ? lado(a) : `${lado(a)}, ${lado(b)}`), poner: (v) => poner({ [props[a]]: `${v}px`, [props[b]]: `${v}px` }) });
+      campo(m, { signo, titulo, min, usados: ver, tokens: del(props[0]), leer: () => (lado(a) === lado(b) ? lado(a) : `${lado(a)}, ${lado(b)}`), poner: (v) => poner({ [props[a]]: `${v}px`, [props[b]]: `${v}px` }) });
     const uno = (i: number, signo: Icono, titulo: string) =>
-      campo(m, { signo, titulo, min, usados: ver, leer: () => lado(i), poner: (v) => poner({ [props[i]]: `${v}px` }) });
+      campo(m, { signo, titulo, min, usados: ver, tokens: del(props[0]), leer: () => lado(i), poner: (v) => poner({ [props[i]]: `${v}px` }) });
     const n = texto.toLowerCase();
     const cuatro = h("div", { clase: "cuatro" }, h("div", {},
       uno(3, "ladoI", t(`${texto} izquierdo`, `Left ${n}`)), uno(0, "ladoA", t(`${texto} de arriba`, `Top ${n}`)), uno(1, "ladoD", t(`${texto} derecho`, `Right ${n}`)), uno(2, "ladoB", t(`${texto} de abajo`, `Bottom ${n}`))));
@@ -102,10 +104,11 @@ export function panelDe(el: HTMLElement | SVGElement, cambios: Cambios, m: Mando
         { v: "uno", texto: t("Solo este", "Just this one"), titulo: t("El cambio va solo a este elemento", "The change goes to this element only") },
         { v: "todos", texto: t(`Los ${cantidad} iguales`, `All ${cantidad} alike`), titulo: t(`El cambio va a los ${cantidad} que están hechos igual`, `The change goes to all ${cantidad} built the same way`) },
       ],
-      leer: () => (cambios.buscar(el)?.todos ? "todos" : "uno"),
+      leer: () => (cambios.alcance(el) ? "todos" : "uno"),
       poner: (v) => {
         const c = cambios.de(el);
         c.todos = v === "todos";
+        c.alcance = true;
         c.iguales = cantidad;
         cambios.pintar();
       },
@@ -115,7 +118,7 @@ export function panelDe(el: HTMLElement | SVGElement, cambios: Cambios, m: Mando
     const fs = () => px(e.fontSize);
     cuerpo.push(
       fila(t("Letra", "Font"), ["font-size", "font-weight"], h("div", { clase: "par" },
-        campo(m, { signo: "letra", titulo: t("Tamaño de la letra", "Font size"), min: 6, max: 400, usados: () => usados(["font-size"]), leer: fs, poner: (v) => poner({ "font-size": `${v}px` }) }),
+        campo(m, { signo: "letra", titulo: t("Tamaño de la letra", "Font size"), min: 6, max: 400, usados: () => usados(["font-size"]), tokens: del("font-size"), leer: fs, poner: (v) => poner({ "font-size": `${v}px` }) }),
         campo(m, { signo: "peso", titulo: t("Peso", "Weight"), min: 100, max: 900, paso: 100, leer: () => e.fontWeight, poner: (v) => poner({ "font-weight": `${v}` }) }))),
       fila(t("Renglón", "Line"), ["line-height", "letter-spacing"], h("div", { clase: "par" },
         campo(m, { signo: "renglon", titulo: t("Interlineado", "Line height"), min: 0.6, max: 4, paso: 0.01, leer: () => (e.lineHeight === "normal" ? 1.2 : Math.round((px(e.lineHeight) / fs()) * 100) / 100), poner: (v) => poner({ "line-height": `${v}` }) }),
@@ -139,7 +142,7 @@ export function panelDe(el: HTMLElement | SVGElement, cambios: Cambios, m: Mando
           { icono: "parejo", titulo: t("Renglones parejos (text-wrap: balance)", "Balanced lines (text-wrap: balance)"), leer: () => e.getPropertyValue("text-wrap").includes("balance"), poner: (si) => poner({ "text-wrap": si ? "balance" : "wrap" }) },
         ],
       })),
-      fila("Color", ["color"], muestra(m, { titulo: t("Color del texto", "Text color"), leer: () => e.color, poner: (v) => poner({ color: v }) })),
+      fila("Color", ["color"], muestra(m, { titulo: t("Color del texto", "Text color"), tokens: del("color", 16), leer: () => e.color, poner: (v) => poner({ color: v }) })),
       h("hr"),
     );
   }
@@ -173,7 +176,7 @@ export function panelDe(el: HTMLElement | SVGElement, cambios: Cambios, m: Mando
       })),
       el.children.length > 1 && fila(t("Espacio", "Gap"), ["gap"],
         riel(m, { titulo: t("Espacio entre los de adentro", "Space between children"), min: 0, max: 80, leer: () => px(e.columnGap === "normal" ? "0" : columna() ? e.rowGap : e.columnGap), poner: (v) => poner({ gap: `${v}px` }) }),
-        campo(m, { titulo: t("Espacio entre los de adentro", "Space between children"), min: 0, usados: () => usados(["row-gap", "column-gap"]), leer: () => px(columna() ? e.rowGap : e.columnGap), poner: (v) => poner({ gap: `${v}px` }) })),
+        campo(m, { titulo: t("Espacio entre los de adentro", "Space between children"), min: 0, usados: () => usados(["row-gap", "column-gap"]), tokens: del("gap"), leer: () => px(columna() ? e.rowGap : e.columnGap), poner: (v) => poner({ gap: `${v}px` }) })),
       fila(t("Ubicar", "Place"), [principal, "align-items"], matriz(m, {
         leer: () => {
           const a = lugar(e.getPropertyValue(principal));
@@ -191,15 +194,15 @@ export function panelDe(el: HTMLElement | SVGElement, cambios: Cambios, m: Mando
     cuerpo.push(
       fila(t("Esquinas", "Corners"), ["border-radius"],
         riel(m, { titulo: t("Esquinas", "Corners"), min: 0, max: 64, leer: () => px(e.borderTopLeftRadius), poner: (v) => poner({ "border-radius": `${v}px` }) }),
-        campo(m, { titulo: t("Esquinas", "Corners"), min: 0, usados: () => usados(["border-top-left-radius"]), leer: () => (e.borderTopLeftRadius.endsWith("%") ? e.borderTopLeftRadius : px(e.borderTopLeftRadius)), poner: (v) => poner({ "border-radius": `${v}px` }) })),
-      fila(t("Relleno", "Fill"), ["background-color"], muestra(m, { titulo: t("Color del relleno", "Fill color"), leer: () => e.backgroundColor, poner: (v) => poner({ "background-color": v }) })),
+        campo(m, { titulo: t("Esquinas", "Corners"), min: 0, usados: () => usados(["border-top-left-radius"]), tokens: del("border-radius"), leer: () => (e.borderTopLeftRadius.endsWith("%") ? e.borderTopLeftRadius : px(e.borderTopLeftRadius)), poner: (v) => poner({ "border-radius": `${v}px` }) })),
+      fila(t("Relleno", "Fill"), ["background-color"], muestra(m, { titulo: t("Color del relleno", "Fill color"), tokens: del("background-color", 16), leer: () => e.backgroundColor, poner: (v) => poner({ "background-color": v }) })),
       fila(t("Borde", "Border"), ["border-width", "border-style", "border-color"],
-        muestra(m, { titulo: t("Color del borde", "Border color"), leer: () => (px(e.borderTopWidth) ? e.borderTopColor : "transparent"), poner: (v) =>
+        muestra(m, { titulo: t("Color del borde", "Border color"), tokens: del("border-color", 16), leer: () => (px(e.borderTopWidth) ? e.borderTopColor : "transparent"), poner: (v) =>
           poner({ "border-color": v, ...(px(e.borderTopWidth) ? {} : { "border-width": "1px", "border-style": "solid" }) }) }),
         campo(m, { titulo: t("Grosor del borde", "Border width"), min: 0, max: 40, leer: () => px(e.borderTopWidth), poner: (v) =>
           poner({ "border-width": `${v}px`, ...(e.borderTopStyle === "none" ? { "border-style": "solid" } : {}) }) })),
     );
-  else if (!texto) cuerpo.push(fila("Color", ["color"], muestra(m, { titulo: t("Color del ícono", "Icon color"), leer: () => e.color, poner: (v) => poner({ color: v }) })));
+  else if (!texto) cuerpo.push(fila("Color", ["color"], muestra(m, { titulo: t("Color del ícono", "Icon color"), tokens: del("color", 16), leer: () => e.color, poner: (v) => poner({ color: v }) })));
 
   cuerpo.push(
     fila(t("Opacidad", "Opacity"), ["opacity"],

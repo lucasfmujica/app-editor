@@ -1,5 +1,7 @@
-import type { Origen, Valor } from "./contratos";
+import type { Origen, Proyecto, Tema, Valor } from "./contratos";
+import { firma, origen } from "./origen";
 import { componentes, detalle, iguales, nombre, selector } from "./pagina";
+import { candidatos, tema } from "./tokens";
 
 // Lo que la persona fue probando. La página no se toca: todo vive en una hoja
 // de estilos aparte que se prende y se apaga, y en la lista que sale para el
@@ -17,6 +19,8 @@ export type Cambio = {
   componentes: string[];
   ancho: number;
   todos: boolean;
+  // La persona eligió el alcance a mano: no se vuelve a adivinar.
+  alcance?: boolean;
   iguales: number;
   css: Record<string, Valor>;
   // Dónde está en el código (solo en desarrollo, con React). Llega un momento después de elegirlo.
@@ -33,6 +37,14 @@ export type Cambio = {
   movido?: { a: string; lineas: string[] };
   notas: Nota[];
 };
+
+// Lo que se probó, sin lo que se averigua después (archivo, tokens): para saber si cambió algo desde que se guardó.
+export const huella = (c: Cambio) =>
+  JSON.stringify([c.ruta, c.selector, c.todos, Object.entries(c.css).map(([p, v]) => [p, v.despues]), c.texto?.despues, c.orden?.nuevo, c.mudado?.a, c.mudado?.lugar, c.notas.map((n) => n.texto)]);
+
+const DE_COLOR = /(^|-)color$|^(fill|stroke)$/;
+// Lo que suele escribir una animación en el style del elemento.
+const DE_ANIMAR: Record<string, string[]> = { translate: ["transform", "translate"], opacity: ["opacity"], display: ["visibility"], width: ["width"], height: ["height"] };
 
 const GUARDADO = "retoque";
 const marcaDe = (id: number) => `data-ed-${id}`;
@@ -52,9 +64,12 @@ export class Cambios {
   private lista_ = false;
   private originales = new WeakMap<Element, { nodos: ChildNode[]; textos: string[] }>();
   private avisar: () => void;
+  private proyecto: Promise<Proyecto | null>;
+  private temaAhora: Tema | null = null;
 
-  constructor(avisar: () => void) {
+  constructor(avisar: () => void, proyecto: Promise<Proyecto | null>) {
     this.avisar = avisar;
+    this.proyecto = proyecto;
     this.hoja.dataset.editor = "";
     document.head.append(this.hoja);
     try {
@@ -75,10 +90,63 @@ export class Cambios {
 
   // Antes de tocar algo: lo que Cmd+Z va a devolver.
   marcar() {
+    this.temaAhora = this.sinPrueba(tema);
     const foto = JSON.stringify(this.lista);
     if (this.atras.at(-1) !== foto) this.atras.push(foto);
     if (this.atras.length > 100) this.atras.shift();
     this.adelante = [];
+  }
+
+  // La página como es, sin lo que se está probando. No llega a dibujarse, y sin
+  // transiciones: si no, ir y volver las dispararía.
+  private sinPrueba<T>(leer: () => T): T {
+    if (this.hoja.disabled || !this.hoja.textContent) return leer();
+    const quieta = document.createElement("style");
+    quieta.textContent = "*,*::before,*::after{transition:none!important}";
+    document.head.append(quieta);
+    this.hoja.disabled = true;
+    try {
+      return leer();
+    } finally {
+      this.hoja.disabled = false;
+      void document.documentElement.offsetWidth;
+      quieta.remove();
+    }
+  }
+
+  // Si los iguales salen de la misma línea de código, cambiar uno en el código los cambia a todos.
+  private mismos(el: Element): boolean {
+    const f = firma(el);
+    const grupo = f ? iguales(el) : [];
+    return grupo.length > 1 && grupo.every((x) => firma(x) === f);
+  }
+
+  alcance(visto: Element): boolean {
+    const c = this.buscar(visto);
+    return c && (c.alcance || Object.keys(c.css).length) ? c.todos : this.mismos(this.espejo(visto));
+  }
+
+  // Lo que el agente necesita y no hace falta mientras se arrastra: archivo, tokens y área táctil.
+  async completar(): Promise<void> {
+    const raiz = (await this.proyecto)?.raiz ?? "";
+    await Promise.all(this.aca().filter((c) => !vacio(c)).map(async (c) => {
+      const el = this.original(c);
+      if (!el) return;
+      const visto = this.reflejo(el);
+      for (const [p, v] of Object.entries(c.css)) {
+        const tokens = candidatos(el, p, v.despues);
+        if (tokens.length) v.tokens = tokens;
+        else delete v.tokens;
+      }
+      delete c.toque;
+      if (Object.keys(c.css).length && el.matches("button, a, input, select, textarea, summary, [role=button]") && getComputedStyle(visto).display !== "inline") {
+        const era = this.sinPrueba(() => el.getBoundingClientRect());
+        const es = visto.getBoundingClientRect();
+        if ((es.width < 44 && es.width < era.width - 0.5 && es.width > 0) || (es.height < 44 && es.height < era.height - 0.5 && es.height > 0)) c.toque = { ancho: Math.round(es.width), alto: Math.round(es.height) };
+      }
+      const o = await origen(el, raiz);
+      if (o.definido || o.usado) c.origen = o;
+    }));
   }
 
   hayAtras = () => this.atras.length > 0;
@@ -185,13 +253,21 @@ export class Cambios {
     return c;
   }
 
-  poner(el: Element, props: Record<string, string>) {
+  // `solo`: se eligieron varios a mano, así que cada uno va por su cuenta.
+  poner(el: Element, props: Record<string, string>, solo = false) {
     const c = this.de(el);
     const e = getComputedStyle(el);
+    const o = this.original(c) as HTMLElement | null;
+    // Sacar o correr uno es sobre ese; lo demás, sobre todos los que escribe la misma línea.
+    if (!c.alcance && !Object.keys(c.css).length) c.todos = !solo && !props.translate && props.display !== "none" && this.mismos(this.espejo(el));
+    const t = (this.temaAhora ??= this.sinPrueba(tema));
     for (const [p, v] of Object.entries(props)) {
-      const antes = c.css[p]?.antes ?? e.getPropertyValue(p);
+      const ya = c.css[p];
+      const color = DE_COLOR.test(p);
+      const antes = !ya ? e.getPropertyValue(p) : color && ya.tema !== t && o ? this.sinPrueba(() => getComputedStyle(o).getPropertyValue(p)) : ya.antes;
       if (v === antes) delete c.css[p];
-      else c.css[p] = { antes, despues: v };
+      else c.css[p] = { antes, despues: v, ...(color && { tema: t }) };
+      if (o && DE_ANIMAR[p]?.some((x) => o.style.getPropertyValue(x))) c.animadas = [...new Set([...(c.animadas ?? []), p])];
     }
     c.ancho = innerWidth;
     this.pintar();
@@ -311,10 +387,19 @@ export class Cambios {
     this.textos = conTexto;
     if (this.hoja.textContent !== reglas) this.hoja.textContent = reglas;
     this.hoja.disabled = this.antes;
-    this.lista.length
-      ? localStorage.setItem(GUARDADO, JSON.stringify(this.lista.filter((c) => !vacio(c))))
-      : localStorage.removeItem(GUARDADO);
+    this.anotar();
+    // Un rato después del último cambio, no en cada paso de un arrastre.
+    clearTimeout(this.luego);
+    if (this.lista.length) this.luego = window.setTimeout(() => this.completar().then(() => this.anotar(), () => {}), 400);
     this.avisar();
+  }
+
+  private luego = 0;
+  private anotar() {
+    const lista = this.lista.filter((c) => !vacio(c));
+    try {
+      lista.length ? localStorage.setItem(GUARDADO, JSON.stringify(lista)) : localStorage.removeItem(GUARDADO);
+    } catch {}
   }
 
   revisar() {
@@ -326,6 +411,7 @@ export class Cambios {
     this.lista = [];
     const guardado = localStorage.getItem(GUARDADO);
     this.pintar();
+    clearTimeout(this.luego);
     if (guardado) localStorage.setItem(GUARDADO, guardado);
     this.hoja.remove();
   }

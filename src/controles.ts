@@ -1,6 +1,7 @@
 import { alCuadro, h, arrastrar } from "./h";
 import { icono, type Icono } from "./iconos";
 import { t } from "./idioma";
+import type { Token } from "./contratos";
 import { color, escrito, hex, paleta, type Rgba } from "./pagina";
 
 // Los controles del panel, con los gestos de Figma y Framer: cada número se
@@ -27,6 +28,8 @@ export function campo(m: Mando, o: {
   paso?: number;
   libre?: boolean;
   usados?: () => number[];
+  // Los del proyecto van primero: si hay, no se ofrecen los sueltos.
+  tokens?: () => Token[];
 }) {
   const paso = o.paso ?? 1;
   const entre = (n: number) => redondo(Math.min(o.max ?? 9999, Math.max(o.min ?? -9999, n)), paso);
@@ -69,10 +72,11 @@ export function campo(m: Mando, o: {
   let chips: HTMLElement | null = null;
   input.addEventListener("focus", () => {
     input.select();
-    const lista = o.usados?.() ?? [];
+    const propios = (o.tokens?.() ?? []).map((x) => ({ n: parseFloat(x.valor), nombre: x.nombre })).filter((x) => !Number.isNaN(x.n));
+    const lista = propios.length ? propios : (o.usados?.() ?? []).map((n) => ({ n, nombre: "" }));
     if (!lista.length) return;
-    chips = h("div", { clase: "usados" }, h("span", {}, t("En tu página", "On your page")), ...lista.map((n) =>
-      h("button", { type: "button", pointerdown: (e: Event) => {
+    chips = h("div", { clase: "usados" }, h("span", {}, propios.length ? t("Del proyecto", "From the project") : t("En tu página", "On your page")), ...lista.map(({ n, nombre }) =>
+      h("button", { type: "button", title: nombre || undefined, pointerdown: (e: Event) => {
         e.preventDefault();
         m.empezar();
         o.poner(n);
@@ -212,7 +216,7 @@ export const cerrarColor = () => {
   return habia;
 };
 
-export function muestra(m: Mando, o: { titulo: string; leer: () => string; poner: (v: string) => void }) {
+export function muestra(m: Mando, o: { titulo: string; leer: () => string; poner: (v: string) => void; tokens?: () => Token[] }) {
   const tinte = h("i", {});
   const boton = h("button", { type: "button", clase: "tinte", title: o.titulo, "aria-label": o.titulo }, tinte);
   const input = h("input", { type: "text", "aria-label": t(`${o.titulo}, en hexadecimal`, `${o.titulo}, in hex`), spellcheck: "false", autocomplete: "off" });
@@ -291,12 +295,16 @@ export function muestra(m: Mando, o: { titulo: string; leer: () => string; poner
       r.addEventListener("input", () => (f(), va()));
     }
     const Gotero = (window as unknown as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper;
+    const propios = o.tokens?.() ?? [];
     const caja = h("div", { clase: "color", role: "dialog", "aria-label": o.titulo },
       plano,
       h("div", { clase: "rieles" },
         h("div", {}, tono, alfa),
         Gotero && h("button", { type: "button", clase: "icono", title: t("Tomar un color de la pantalla", "Pick a color from the screen"), "aria-label": t("Tomar un color de la pantalla", "Pick a color from the screen"), html: icono("gotero"), click: () =>
           new Gotero().open().then((x) => tomar(x.sRGBHex), () => {}) })),
+      propios.length > 0 && h("span", { clase: "chico" }, t("Del proyecto", "From the project")),
+      propios.length > 0 && h("div", { clase: "paleta" }, ...propios.map((p) =>
+        h("button", { type: "button", title: p.nombre, "aria-label": p.nombre, style: `background:${p.valor}`, click: () => tomar(p.valor) }))),
       h("span", { clase: "chico" }, t("En tu página", "On your page")),
       h("div", { clase: "paleta" }, ...paleta().map((p) =>
         h("button", { type: "button", title: p, "aria-label": p, style: `background:${p}`, click: () => tomar(p) }))));

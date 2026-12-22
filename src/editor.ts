@@ -1,11 +1,13 @@
-import { Cambios, vacio, type Cambio, type Nota } from "./cambios";
+import type { Proyecto } from "./contratos";
+import { Cambios, huella, vacio, type Cambio, type Nota } from "./cambios";
 import { cerrarColor, type Mando } from "./controles";
 import { estilos } from "./estilos";
 import { alCuadro, arrastrar, h } from "./h";
 import { icono, marca } from "./iconos";
 import { ponerIdioma, t } from "./idioma";
 import { corrido, medida, moverA, panelDe } from "./panel";
-import { pedido, resumen } from "./pedido";
+import { avisoGuardado, cierreGuardado, pedido, resumen } from "./pedido";
+import { cortes } from "./tokens";
 import { color, debajo, detalle, entero, hex, iguales, nombre, selector, soloTexto, textoPropio } from "./pagina";
 
 // El editor visual: se elige algo de la página, se prueba (tamaño, aire,
@@ -85,6 +87,9 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       foto ? localStorage.setItem(ENVIADO, JSON.stringify(foto)) : localStorage.removeItem(ENVIADO);
     } catch {}
   };
+  // Lo que ya se copió, para no decir "Copiado" si después cambió algo.
+  let copiado = "";
+  const firmaDeTodo = () => cambios.lista.map(huella).join();
   let sabeElegir = false;
 
   // ————— Lo que se dibuja sobre la página
@@ -121,7 +126,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   const bAtras = boton("deshacer", t("Deshacer (Cmd Z)", "Undo (Cmd Z)"), () => deshacer(false));
   const bAdelante = boton("rehacer", t("Rehacer (Cmd Shift Z)", "Redo (Cmd Shift Z)"), () => deshacer(true));
   const bAntes = boton("ojo", t("Ver cómo era (A)", "See the original (A)"), () => verAntes(!cambios.antes));
-  const bEnviar = h("button", { type: "button", clase: "boton claro enviar", title: t("Ver los cambios (E)", "See the changes (E)"), click: () => verEnvio(!envio.classList.contains("va")) }, t("Enviar", "Send"), cuenta);
+  const bEnviar = h("button", { type: "button", clase: "boton claro enviar", title: t("Ver los cambios (E)", "See the changes (E)"), click: () => verEnvio(!envio.classList.contains("va")) }, t("Cambios", "Changes"), cuenta);
   // La barra se lleva a cualquier esquina y se queda ahí.
   const ESQUINA = "retoque-esquina";
   let llevada = false;
@@ -249,11 +254,15 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     refrescos: [],
   };
 
-  const cambios = new Cambios(() => queueMicrotask(refrescar));
+  // Qué proyecto es y qué reglas tiene: lo lee el proxy de la carpeta donde se corrió.
+  let proyecto: Proyecto | null = null;
+  const leido: Promise<Proyecto | null> = fetch(`${api}/proyecto`).then((r) => (r.ok ? r.json() : null), () => null).then((p) => (proyecto = p));
+  const cambios = new Cambios(() => queueMicrotask(refrescar), leido);
   const [ponerUno, sacarUno] = [cambios.poner.bind(cambios), cambios.sacar.bind(cambios)];
   cambios.poner = (el, props) => {
-    ponerUno(el, props);
-    if (el === elegido) otros.forEach((x) => ponerUno(x, props));
+    const varios = el === elegido && otros.length > 0;
+    ponerUno(el, props, varios);
+    if (varios) otros.forEach((x) => ponerUno(x, props, true));
   };
   cambios.sacar = (el, props) => {
     sacarUno(el, props);
@@ -279,7 +288,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       frenar();
       document.querySelectorAll("video").forEach((v) => !v.paused && (v.pause(), p.videos.push(v)));
       window.requestAnimationFrame = (f) => p.cola.push(f) * -1;
-      return decir(t("Página en pausa. Toca de nuevo o la P para seguir.", "Page paused. Click again or press P to resume."), 3000);
+      return decir(t("Página en pausa. Tocá de nuevo o la P para seguir.", "Page paused. Click again or press P to resume."), 3000);
     }
     const p = pausa!;
     pausa = null;
@@ -295,6 +304,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
 
   function refrescar() {
     const n = cambios.cuantos();
+    if (copiado && copiado !== firmaDeTodo()) copiado = "";
     cuenta.textContent = n ? String(n) : "";
     // Sin nada para enviar, el botón no está.
     bEnviar.disabled = !n;
@@ -331,7 +341,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       pista.classList.remove("va");
     } else {
       usar("editar");
-      if (!sabeElegir) decir(t("Toca algo para editarlo. Arrástralo para moverlo. Doble clic cambia el texto.", "Click anything to edit it. Drag to move it. Double-click to change the text."), 6000);
+      if (!sabeElegir) decir(t("Tocá algo para editarlo. Arrastralo para moverlo. Doble clic cambia el texto.", "Click anything to edit it. Drag to move it. Double-click to change the text."), 6000);
     }
   }
 
@@ -821,7 +831,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
 
   // ————— Cambiar el texto en el lugar
   function escribirTexto(el: El) {
-    if (!soloTexto(el)) return decir(t("Ese texto tiene partes adentro. Toca la palabra que quieres cambiar.", "That text has parts inside. Click the word you want to change."));
+    if (!soloTexto(el)) return decir(t("Ese texto tiene partes adentro. Tocá la palabra que querés cambiar.", "That text has parts inside. Click the word you want to change."));
     cambios.guardarOriginal(el);
     const inicial = textoPropio(el);
     let dejar = false;
@@ -972,7 +982,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     pines.replaceChildren(...enPines.map((p) => p.pin));
   }
 
-  // ————— Enviar al agente
+  // ————— El pedido para el agente
   function verEnvio(si: boolean) {
     if (si === envio.classList.contains("va")) return;
     if (si && !soltarNota()) return;
@@ -980,6 +990,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       elegir(null);
       cerrarNota();
       pintarEnvio();
+      void cambios.completar();
       pista.classList.remove("va");
     }
     envio.classList.toggle("va", si);
@@ -1021,33 +1032,56 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
         h("button", { type: "button", clase: "icono chico", title: t("Cerrar", "Close"), "aria-label": t("Cerrar", "Close"), html: icono("cerrar"), click: () => verEnvio(false) })),
       h("div", { clase: "lista", "data-lenis-prevent": true }, ...items),
       h("div", { clase: "pie" },
-        enviado && h("p", {}, h("i", { html: icono("listo") }), t("Enviado. Pídele que lo aplique.", "Sent. Ask it to apply the changes.")),
+        (enviado || copiado) && h("p", {}, h("i", { html: icono("listo") }), enviado ? t("Guardado. Pegale el aviso a tu agente.", "Saved. Paste the prompt to your agent.") : t("Copiado. Pegáselo a tu agente.", "Copied. Paste it to your agent.")),
         h("div", {},
-          h("button", { type: "button", clase: "boton solo", title: t("Copiar el pedido", "Copy the request"), "aria-label": t("Copiar el pedido", "Copy the request"), html: icono("copiar"), click: copiar }),
-          h("button", { type: "button", clase: "boton claro", title: t("Enviar (Cmd Enter)", "Send (Cmd Enter)"), click: enviar }, enviado ? t("Enviar de nuevo", "Send again") : t("Enviar a tu agente", "Send to your agent")))));
+          h("button", { type: "button", clase: "boton solo", title: t("Guardar en un archivo temporal (S)", "Save to a temporary file (S)"), "aria-label": t("Guardar en un archivo temporal", "Save to a temporary file"), html: icono("guardar"), click: guardar }),
+          h("button", { type: "button", clase: "boton claro", title: t("Copiar el pedido (Cmd Enter)", "Copy the request (Cmd Enter)"), click: copiar }, h("i", { html: icono("copiar") }), t("Copiar pedido", "Copy request")))));
     envio.querySelector(".lista")!.scrollTop = alto;
   }
 
-  // Copiar avisa en el mismo botón: el ícono pasa a ser un tilde un momento.
-  async function copiar(e: Event) {
-    const b = e.currentTarget as HTMLElement;
-    const ok = await navigator.clipboard.writeText(pedido(cambios.lista, { proyecto: null, cortes: [] })).then(() => true, () => false);
-    if (!ok) return decir(t("No se pudo copiar. Prueba con Enviar.", "Could not copy. Try Send."));
-    b.innerHTML = icono("listo");
-    b.classList.add("hecho");
-    setTimeout(() => {
-      b.innerHTML = icono("copiar");
-      b.classList.remove("hecho");
-    }, 1600);
+  // El texto se termina de armar (archivos, tokens) mientras el navegador ya tiene el permiso
+  // del clic: Safari lo pierde si se espera antes de llamar al portapapeles.
+  async function alPortapapeles(texto: Promise<string>): Promise<boolean> {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": texto.then((x) => new Blob([x], { type: "text/plain" })) })]);
+      return true;
+    } catch {}
+    return texto.then((x) => navigator.clipboard.writeText(x)).then(() => true, () => false);
   }
 
-  async function enviar() {
-    const foto = Object.fromEntries(cambios.lista.map((c) => [c.id, JSON.stringify(c)]));
-    const cuerpo = `${pedido(cambios.lista, { proyecto: null, cortes: [] })}\n---\n${t("Cuando termines, borrá este archivo: así el editor sabe que ya está y saca la prueba de la página.", "When you are done, delete this file: that tells the editor it is done, and it takes the trial off the page.")}\n`;
-    const ok = (await fetch(api, { method: "POST", body: cuerpo }).then((r) => r.ok, () => false));
-    if (!ok) return decir(t("No se pudo dejar el pedido. Usa Copiar.", "Could not leave the request. Use Copy."));
-    anotarEnviado(foto);
-    pintarEnvio();
+  // Si algún archivo tarda en aparecer, el pedido sale igual: se busca por componente y selector.
+  async function armar(): Promise<string> {
+    await Promise.race([cambios.completar(), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
+    return pedido(cambios.lista, { proyecto, cortes: cortes() });
+  }
+
+  // Lo principal: todo el pedido al portapapeles, para pegarlo en cualquier agente.
+  async function copiar() {
+    if (!cambios.cuantos()) return;
+    if (!(await alPortapapeles(armar()))) return decir(t("No se pudo copiar. Probá con Guardar.", "Could not copy. Try Save."));
+    copiado = firmaDeTodo();
+    decir(t("Copiado. Pegáselo a tu agente y, cuando termine, borrá la prueba con el tacho.", "Copied. Paste it to your agent and, once it is done, clear the trial with the bin."), 5000);
+    refrescar();
+  }
+
+  // Lo otro: queda en un archivo temporal, afuera del proyecto, y se copia el aviso de una línea.
+  async function guardar() {
+    if (!cambios.cuantos()) return;
+    let archivo = "";
+    const aviso = (async () => {
+      const cuerpo = await armar();
+      const foto = Object.fromEntries(cambios.lista.map((c) => [c.id, huella(c)]));
+      const destino = (await leido)?.pedido;
+      const r = await fetch(api, { method: "POST", body: destino ? `${cuerpo}\n${cierreGuardado(destino)}\n` : cuerpo });
+      if (!r.ok) throw new Error(String(r.status));
+      archivo = (await r.json()).archivo;
+      anotarEnviado(foto);
+      return avisoGuardado(archivo);
+    })();
+    const copio = await alPortapapeles(aviso);
+    if (!archivo) return decir(t("No se pudo guardar. Usá Copiar.", "Could not save. Use Copy."));
+    decir(copio ? t(`Guardado en ${archivo}. Copié el aviso para tu agente.`, `Saved to ${archivo}. The prompt for your agent is copied.`) : t(`Guardado en ${archivo}.`, `Saved to ${archivo}.`), 6000);
+    refrescar();
   }
 
   // El agente borra el pedido cuando lo aplicó: la prueba se va y queda el código nuevo.
@@ -1057,7 +1091,9 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     if (!r || r.pendiente || !enviado) return;
     const foto = enviado;
     anotarEnviado(null);
-    cambios.lista = cambios.lista.filter((c) => foto[c.id] !== JSON.stringify(c));
+    // Se fue la carpeta entera: la limpió el sistema, no el agente. La prueba sigue.
+    if (r.perdido) return decir(t("El sistema borró el archivo guardado. Tu prueba sigue acá: volvé a copiarla o guardarla.", "The system removed the saved file. Your trial is still here: copy or save it again."), 8000);
+    cambios.lista = cambios.lista.filter((c) => foto[c.id] !== huella(c));
     cambios.pintar();
     decir(t("Tu agente ya lo escribió en el código.", "Your agent already wrote it into the code."));
   }, 2000);
@@ -1070,7 +1106,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     raiz.classList.toggle("viendo-antes", si);
     cambios.pintar();
     bAntes.ariaPressed = String(si);
-    if (si) decir(t("Así estaba antes. Toca el ojo o la A para volver a tu prueba.", "This is how it was. Click the eye or press A to go back to your changes."), 3000);
+    if (si) decir(t("Así estaba antes. Tocá el ojo o la A para volver a tu prueba.", "This is how it was. Click the eye or press A to go back to your changes."), 3000);
     else pista.classList.remove("va");
   };
   // ————— Teclado, como en Figma
@@ -1089,7 +1125,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     };
     if (e.metaKey || e.ctrlKey) {
       if (e.key.toLowerCase() === "z") listo(), deshacer(e.shiftKey);
-      else if (e.key === "Enter" && cambios.cuantos()) listo(), verEnvio(true), enviar();
+      else if (e.key === "Enter" && cambios.cuantos()) listo(), verEnvio(true), copiar();
       return;
     }
     const k = e.key.toLowerCase();
@@ -1099,6 +1135,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     else if (k === "c") listo(), elegido ? panel.querySelectorAll<HTMLElement>(".cabeza button")[1]?.click() : usar("notas");
     else if (k === "a") listo(), !e.repeat && verAntes(!cambios.antes);
     else if (k === "e" && cambios.cuantos()) listo(), verEnvio(!envio.classList.contains("va"));
+    else if (k === "s" && envio.classList.contains("va")) listo(), guardar();
     else if (k === "escape") {
       listo();
       if (cerrarColor()) return;
