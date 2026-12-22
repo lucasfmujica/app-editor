@@ -1,0 +1,304 @@
+// Prueba el editor de punta a punta en Chromium sobre cinco proyectos de verdad:
+//   node scripts/navegador.mjs            todos
+//   node scripts/navegador.mjs next16     uno
+// Necesita Playwright (global o en NODE_PATH). Los proyectos se arman una vez en una carpeta
+// temporal (RETOQUE_PRUEBAS la cambia) y quedan para la próxima.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const BASE = process.env.RETOQUE_PRUEBAS || join(tmpdir(), 'retoque-pruebas');
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+
+const CSS = `:root{--fondo:#ffffff;--tinta:#171717;--accent:#d9480f;--space-6:24px}
+.dark{--fondo:#0a0a0a;--tinta:#ededed;--accent:#ff922b}
+body{background:var(--fondo);color:var(--tinta);margin:40px;font-family:Arial,sans-serif}
+.card{padding:10px;border:1px solid;margin:8px 0;max-width:400px}
+.boton{padding:4px 12px;background:#eeeeee;color:#111111;border:0;height:60px}
+@media (min-width:640px){.card{padding:12px}}
+@media (min-width:1024px){.card{padding:14px}}
+`;
+const TARJETAS = `import { Boton } from "./Boton";
+
+export function Tarjetas() {
+  const lista = ["Uno", "Dos", "Tres"];
+  return (
+    <section>
+      {lista.map((x) => (
+        <article className="card" key={x}>{x}</article>
+      ))}
+      <Boton>Reservar</Boton>
+    </section>
+  );
+}
+`;
+const BOTON = `type Props = { children: React.ReactNode };
+
+export function Boton({ children }: Props) {
+  return (
+    <button className="boton">{children}</button>
+  );
+}
+`;
+const reglas = { 'CLAUDE.md': '# Reglas\nUsá los tokens.\n', '.gitignore': 'node_modules\n.next\nnext-env.d.ts\ntsconfig.tsbuildinfo\n', 'messages/es.json': '{"hola":"Hola"}\n', 'messages/en.json': '{"hola":"Hello"}\n' };
+const TS = JSON.stringify({ compilerOptions: { target: 'ES2022', lib: ['dom', 'dom.iterable', 'esnext'], strict: true, noEmit: true, skipLibCheck: true, module: 'esnext', moduleResolution: 'bundler', jsx: 'preserve', esModuleInterop: true, isolatedModules: true, resolveJsonModule: true, allowJs: true, incremental: true, plugins: [{ name: 'next' }] }, include: ['**/*.ts', '**/*.tsx', '.next/types/**/*.ts', '.next/dev/types/**/*.ts', 'next-env.d.ts'], exclude: ['node_modules'] }, null, 2) + '\n';
+const paquete = (nombre, dependencies) => JSON.stringify({ name: nombre, private: true, type: 'module', dependencies }, null, 2) + '\n';
+const vite = v => ({
+  archivos: {
+    ...reglas,
+    'package.json': paquete(`prueba-vite${v}`, { react: `^${v}.0.0`, 'react-dom': `^${v}.0.0`, vite: '^8.0.0', '@vitejs/plugin-react': '^6.0.0' }),
+    'vite.config.js': 'import react from "@vitejs/plugin-react";\nexport default { plugins: [react()] };\n',
+    'index.html': '<!doctype html><html lang="es"><head><title>Prueba</title><link rel="icon" href="data:,"></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>\n',
+    'src/main.tsx': 'import { createRoot } from "react-dom/client";\nimport "./estilos.css";\nimport { Tarjetas } from "./Tarjetas";\n\ncreateRoot(document.getElementById("root")!).render(<main><h1>Hola</h1><Tarjetas /></main>);\n',
+    'src/estilos.css': CSS, 'src/Tarjetas.tsx': TARJETAS, 'src/Boton.tsx': BOTON,
+  },
+  comando: puerto => ['node_modules/vite/bin/vite.js', '--port', puerto, '--strictPort'],
+  boton: 'src/Boton.tsx', tarjetas: 'src/Tarjetas.tsx',
+});
+const next = v => ({
+  archivos: {
+    ...reglas,
+    'package.json': paquete(`prueba-next${v}`, { next: `^${v}.0.0`, react: '^19.0.0', 'react-dom': '^19.0.0', typescript: '^5.9.0', '@types/react': '^19.0.0', '@types/node': '^22.0.0' }),
+    'tsconfig.json': TS,
+    'next.config.mjs': 'import { fileURLToPath } from "node:url";\nconst raiz = fileURLToPath(new URL(".", import.meta.url));\nexport default { outputFileTracingRoot: raiz, turbopack: { root: raiz } };\n',
+    'app/layout.tsx': 'import "./estilos.css";\n\nexport const metadata = { title: "Prueba", icons: "data:," };\n\nexport default function Layout({ children }: { children: React.ReactNode }) {\n  return <html lang="es"><body>{children}</body></html>;\n}\n',
+    'app/page.tsx': 'import { Tarjetas } from "./Tarjetas";\n\nexport default function Page() {\n  return <main><h1>Hola</h1><Tarjetas /></main>;\n}\n',
+    // Las tarjetas las hace el servidor y el botón, el cliente: los dos caminos.
+    'app/estilos.css': CSS, 'app/Tarjetas.tsx': TARJETAS, 'app/Boton.tsx': `"use client";\n\n${BOTON}`,
+  },
+  comando: puerto => ['node_modules/next/dist/bin/next', 'dev', '-p', puerto],
+  boton: 'app/Boton.tsx', tarjetas: 'app/Tarjetas.tsx',
+});
+const ENTORNOS = {
+  html: {
+    archivos: {
+      ...reglas,
+      'package.json': paquete('prueba-html', {}),
+      'index.html': `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Prueba</title><link rel="icon" href="data:,"><style>${CSS}</style></head><body><main><h1>Hola</h1><section><article class="card">Uno</article><article class="card">Dos</article><article class="card">Tres</article><button class="boton">Reservar</button></section></main></body></html>\n`,
+      'servir.mjs': 'import { createServer } from "node:http";\nimport { readFileSync } from "node:fs";\ncreateServer((_, r) => r.setHeader("content-type", "text/html").end(readFileSync("index.html"))).listen(Number(process.argv[2]));\n',
+    },
+    comando: puerto => ['servir.mjs', puerto],
+  },
+  vite18: vite(18), vite19: vite(19), next15: next(15), next16: next(16),
+};
+
+const git = (raiz, ...a) => execFileSync('git', ['-c', 'user.name=prueba', '-c', 'user.email=prueba@localhost', '-c', 'commit.gpgsign=false', ...a], { cwd: raiz, encoding: 'utf8' });
+
+function preparar(nombre) {
+  const raiz = join(BASE, nombre);
+  const e = ENTORNOS[nombre];
+  for (const [ruta, texto] of Object.entries(e.archivos)) {
+    const f = join(raiz, ruta);
+    mkdirSync(dirname(f), { recursive: true });
+    if (!existsSync(f) || readFileSync(f, 'utf8') !== texto) writeFileSync(f, texto);
+  }
+  if (nombre !== 'html' && !existsSync(join(raiz, 'node_modules')))
+    execFileSync('npm', ['install', '--silent', '--no-audit', '--no-fund'], { cwd: raiz, stdio: 'inherit', shell: process.platform === 'win32' });
+  if (!existsSync(join(raiz, '.git'))) git(raiz, 'init', '-q');
+  git(raiz, 'add', '-A');
+  if (git(raiz, 'status', '--porcelain')) git(raiz, 'commit', '-qm', 'base');
+  return raiz;
+}
+
+// Anota cada conexión que abre el proceso del editor a algo que no sea esta computadora.
+const ESPIA = `const net=require('node:net');const c=net.Socket.prototype.connect;net.Socket.prototype.connect=function(...a){const o=Array.isArray(a[0])?a[0][0]:a[0];const h=o&&typeof o==='object'?o.host:a[1];if(h&&!/^(localhost|127\\.0\\.0\\.1|::1)$/.test(h))console.error('SALIDA '+h);return c.apply(this,a)};`;
+
+const lineaDe = (raiz, archivo, texto) => readFileSync(join(raiz, archivo), 'utf8').split('\n').findIndex(l => l.includes(texto)) + 1;
+
+async function probar(nombre, i, navegador) {
+  const raiz = preparar(nombre);
+  const e = ENTORNOS[nombre];
+  const puerto = String(6400 + i);
+  const pasos = [];
+  const bien = x => pasos.push(x);
+  const consola = [];
+  const afuera = new Set();
+  const espia = join(BASE, 'espia.cjs');
+  writeFileSync(espia, ESPIA);
+  const dev = spawn(process.execPath, e.comando(puerto), { cwd: raiz, env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1' }, stdio: 'ignore', detached: process.platform !== 'win32' });
+  let editor;
+  let salida = '';
+  let contexto;
+  let guardado = '';
+  try {
+    for (let n = 0; n < 150; n++) {
+      if (await fetch(`http://localhost:${puerto}`).then(r => r.ok, () => false)) break;
+      await esperar(200);
+    }
+    editor = spawn(process.execPath, ['--require', espia, join(AQUI, '../bin/editor.js'), puerto, '--no-open'], { cwd: raiz });
+    for (const s of [editor.stdout, editor.stderr]) s.on('data', d => (salida += d));
+    let url;
+    for (let n = 0; n < 100 && !url; n++) (url = salida.match(/http:\/\/localhost:47\d\d/)?.[0]) || (await esperar(100));
+    assert.ok(url, salida);
+
+    contexto = await navegador.newContext({ viewport: { width: 1280, height: 860 }, locale: 'es-AR', colorScheme: 'light', permissions: ['clipboard-read', 'clipboard-write'] });
+    const p = await contexto.newPage();
+    p.on('console', m => ['error', 'warning'].includes(m.type()) && consola.push(m.text()));
+    p.on('pageerror', x => consola.push(String(x)));
+    p.on('request', r => /^(https?|wss?):/.test(r.url()) && !/^(localhost|127\.0\.0\.1)$/.test(new URL(r.url()).hostname) && afuera.add(r.url()));
+    const abrir = async () => {
+      await p.waitForSelector('[data-retoque] .abrir', { timeout: 15000 });
+      await p.keyboard.press('Alt+e');
+      await p.waitForSelector('[data-retoque] .activo');
+    };
+    const elegir = async sel => {
+      await p.keyboard.press('Escape');
+      if (!(await p.locator('[data-retoque] .activo').count())) await p.keyboard.press('Alt+e');
+      const r = await p.locator(sel).first().boundingBox();
+      await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+      await p.waitForSelector('[data-retoque] .panel.va');
+    };
+    const escribir = async (etiqueta, valor) => {
+      const c = p.locator(`[data-retoque] .panel input[aria-label="${etiqueta}"]`).last();
+      await c.focus();
+      await c.fill(valor);
+      await c.press('Enter');
+    };
+    const copiar = async () => {
+      await p.evaluate(() => navigator.clipboard.writeText(''));
+      await p.keyboard.press('Control+Enter');
+      for (let n = 0; n < 60; n++) {
+        const x = await p.evaluate(() => navigator.clipboard.readText());
+        if (x) return x;
+        await esperar(100);
+      }
+      throw new Error('no se copió nada');
+    };
+    const vaciar = async () => {
+      if (!(await p.locator('[data-retoque] .envio.va').count())) await p.keyboard.press('e');
+      await p.locator('[data-retoque] .envio button[aria-label="Borrar todo"]').click();
+    };
+
+    await p.goto(url, { waitUntil: 'load' });
+    await abrir();
+    bien('abre');
+
+    // Color en tema claro, con un token exacto, y archivo con su línea.
+    await elegir('.boton');
+    await escribir('Color del relleno, en hexadecimal', 'D9480F');
+    const claro = await copiar();
+    assert.match(claro, /Selector: `[^`]*button[^`]*`/);
+    assert.match(claro, /tema activo: claro/);
+    assert.match(claro, /--accent/);
+    assert.match(claro, /CLAUDE\.md/);
+    assert.match(claro, /tokens/i);
+    assert.doesNotMatch(claro, /archivo temporal|borrá este archivo/i);
+    if (e.boton) {
+      assert.ok(claro.includes(`${e.boton}:${lineaDe(raiz, e.boton, '<button')}`), claro);
+      assert.ok(claro.includes(`${e.tarjetas}:${lineaDe(raiz, e.tarjetas, '<Boton>')}`), claro);
+      assert.match(claro, /Component[^\n]*`Boton`/);
+    } else assert.match(claro, /no disponible/);
+    bien('color claro, token, archivo');
+    await vaciar();
+
+    // Tema oscuro.
+    await p.evaluate(() => document.documentElement.classList.add('dark'));
+    await elegir('.boton');
+    await escribir('Color del relleno, en hexadecimal', 'FF922B');
+    const oscuro = await copiar();
+    assert.match(oscuro, /tema activo: oscuro/);
+    assert.match(oscuro, /--accent/);
+    await p.evaluate(() => document.documentElement.classList.remove('dark'));
+    await vaciar();
+    bien('color oscuro');
+
+    // Padding: con el alcance de la línea que escribe las tres tarjetas y el corte de ancho.
+    await elegir('.card');
+    await escribir('padding a los costados', '24');
+    await escribir('Padding arriba y abajo', '24').catch(() => escribir('padding arriba y abajo', '24'));
+    const aire = await copiar();
+    assert.match(aire, /`padding[^\n]*24px/);
+    assert.match(aire, /--space-6/);
+    assert.match(aire, /1024/);
+    if (e.tarjetas) {
+      assert.ok(aire.includes(`${e.tarjetas}:${lineaDe(raiz, e.tarjetas, '<article')}`), aire);
+      assert.match(aire, /los 3 iguales/);
+      assert.equal(await p.evaluate(() => [...document.querySelectorAll('.card')].filter(x => getComputedStyle(x).paddingLeft === '24px').length), 3);
+    }
+    await vaciar();
+    bien('padding, alcance, corte');
+
+    // Solo una nota, sin tocar nada de CSS.
+    await p.keyboard.press('Escape');
+    await p.keyboard.press('c');
+    const b = await p.locator('h1').boundingBox();
+    await p.mouse.click(b.x + 20, b.y + 10);
+    await p.keyboard.type('Que entre desde abajo');
+    await p.keyboard.press('Enter');
+    const nota = await copiar();
+    assert.match(nota, /Que entre desde abajo/);
+    assert.match(nota, /Selector: `[^`]*h1`/);
+    assert.doesNotMatch(nota, /tema activo/);
+    bien('solo nota');
+
+    // Guardar: afuera del proyecto, sobrevive a la recarga y se va cuando el agente borra el archivo.
+    await p.waitForSelector('[data-retoque] .envio.va');
+    await p.locator('[data-retoque] .envio button[aria-label="Guardar en un archivo temporal"]').click();
+    await p.waitForFunction(() => /Guardado en /.test(document.querySelector('[data-retoque]').shadowRoot.querySelector('.pista').textContent));
+    guardado = (await p.evaluate(() => fetch('/__retoque/proyecto').then(r => r.json()))).pedido;
+    assert.match(guardado, process.platform === 'win32' ? /retoque/ : /^\/tmp\/retoque/);
+    assert.match(readFileSync(guardado, 'utf8'), /Que entre desde abajo[\s\S]*borrá este archivo/);
+    if (process.platform !== 'win32') assert.equal(statSync(guardado).mode & 0o077, 0);
+    assert.ok((await p.evaluate(() => navigator.clipboard.readText())).includes(guardado));
+    assert.equal(git(raiz, 'status', '--porcelain'), '');
+    assert.ok(!readdirSync(raiz).some(x => /retoque|antiwebslop/.test(x)));
+    await p.reload({ waitUntil: 'load' });
+    await p.waitForSelector('[data-retoque] .pin', { state: 'attached', timeout: 15000 });
+    rmSync(guardado);
+    await p.waitForFunction(() => !document.querySelector('[data-retoque]').shadowRoot.querySelector('.pin'), null, { timeout: 8000 });
+    bien('guardar, recargar, aplicado, git limpio');
+
+    // El HMR pasa por el proxy.
+    if (e.tarjetas) {
+      const f = join(raiz, e.tarjetas);
+      const antes = readFileSync(f, 'utf8');
+      try {
+        writeFileSync(f, antes.replace('"Tres"', '"Cambiado"'));
+        await p.waitForFunction(() => document.body.textContent.includes('Cambiado'), null, { timeout: 10000 });
+      } finally {
+        writeFileSync(f, antes);
+      }
+      await p.waitForFunction(() => !document.body.textContent.includes('Cambiado'), null, { timeout: 10000 });
+      bien('HMR');
+    }
+    assert.deepEqual(consola, [], 'consola');
+    assert.deepEqual([...afuera], [], 'pedidos afuera');
+    assert.doesNotMatch(salida, /SALIDA/);
+    assert.equal(git(raiz, 'status', '--porcelain'), '');
+    bien('consola limpia, sin pedidos afuera');
+    return { nombre, ok: true, pasos, muestra: claro };
+  } catch (error) {
+    return { nombre, ok: false, pasos, error: `${error.stack}\nconsola: ${JSON.stringify(consola)}\n${salida.slice(-600)}` };
+  } finally {
+    await contexto?.close().catch(() => {});
+    editor?.kill();
+    try {
+      process.platform === 'win32' ? dev.kill() : process.kill(-dev.pid);
+    } catch {}
+    if (guardado) rmSync(dirname(guardado), { recursive: true, force: true });
+  }
+}
+
+const pedidos = process.argv.slice(2).filter(a => !a.startsWith('--'));
+const cuales = pedidos.length ? pedidos : Object.keys(ENTORNOS);
+const navegador = await chromium.launch();
+const claves = Object.keys(ENTORNOS);
+// De a tres: los cinco servidores juntos compiten y dan falsos cortes por tiempo.
+const cola = [...cuales];
+const hechos = [];
+await Promise.all([0, 1, 2].map(async () => {
+  for (let n; (n = cola.shift()); ) {
+    const r = await probar(n, claves.indexOf(n), navegador);
+    hechos.push(r);
+    console.log(`${r.ok ? 'bien' : 'MAL '} ${n}: ${r.pasos.join(' · ')}${r.ok ? '' : `\n${r.error}`}`);
+    if (r.ok && process.argv.includes('--muestra')) console.log(r.muestra);
+  }
+}));
+await navegador.close();
+process.exitCode = hechos.every(r => r.ok) ? 0 : 1;
