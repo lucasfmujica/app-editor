@@ -1,7 +1,7 @@
 // El estilo del editor: una herramienta, no una página. Va como
 // Framer: tarjetas negras con un filo de luz arriba, campos
 // apenas más claros, íconos de línea fina y el azul de Apple para lo elegido.
-// El isotipo va solo en el botón y apagado. Sin píxeles y sin sombras.
+// La marca va sola en el botón y apagada. Sin píxeles y sin sombras.
 export const estilos = /* css */ `
 :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; display: block; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -244,7 +244,7 @@ span.chico { font-size: 11px; color: var(--gris); }
 .barra { position: absolute; right: 20px; bottom: 20px; display: flex; align-items: center; justify-content: flex-end; height: 44px; max-width: 44px; overflow: hidden; pointer-events: auto;
   border-radius: 22px; background: var(--tarjeta); border: 1px solid transparent; transition: max-width 0.5s var(--curva), border-radius 0.5s var(--curva); }
 .activo .barra { max-width: min(560px, calc(100vw - 40px)); border-radius: 15px; }
-/* El isotipo, apagado para que no moleste. Abre y cierra en el mismo lugar, a la derecha; abierto, con el cursor encima es la cruz. */
+/* La marca, apagada para que no moleste. Abre y cierra en el mismo lugar, a la derecha; abierta, con el cursor encima es la cruz. */
 .abrir { position: relative; flex: none; width: 42px; height: 42px; color: var(--tinta); touch-action: none; }
 .abrir svg { position: absolute; inset: 0; margin: auto; transition: opacity 0.25s, rotate 0.4s var(--curva), scale 0.4s var(--curva); }
 .abrir svg:last-child, .activo .abrir:is(:hover, :focus-visible) svg:first-child { opacity: 0; scale: 0.6; rotate: -45deg; }
