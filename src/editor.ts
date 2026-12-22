@@ -1072,7 +1072,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       const cuerpo = await armar();
       const foto = Object.fromEntries(cambios.lista.map((c) => [c.id, huella(c)]));
       const destino = (await leido)?.pedido;
-      const r = await fetch(api, { method: "POST", body: destino ? `${cuerpo}\n${cierreGuardado(destino)}\n` : cuerpo });
+      const r = await fetch(api, { method: "POST", body: destino ? `${cuerpo}\n---\n\n${cierreGuardado(destino)}\n` : cuerpo });
       if (!r.ok) throw new Error(String(r.status));
       archivo = (await r.json()).archivo;
       anotarEnviado(foto);
