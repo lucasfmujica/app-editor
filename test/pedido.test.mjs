@@ -101,7 +101,7 @@ test('el texto va a las traducciones si las hay', () => {
   const c = cambio({ texto: { antes: 'Guardar', despues: 'Listo' } });
   const p = pedido([c], contexto({ textos: ['messages/es.json', 'messages/en.json'] }));
   assert.match(p, /- Texto: `Guardar` → \*\*`Listo`\*\*/);
-  assert.match(p, /`messages\/es\.json`, `messages\/en\.json`.*buscá la clave.*idioma activo.*otros idiomas.*No los escribas en el JSX/);
+  assert.match(p, /`messages\/es\.json`, `messages\/en\.json`.*buscá la clave.*idioma activo.*otros idiomas.*no lo escribas en el JSX.*cambialo ahí/);
   assert.doesNotMatch(p, /clamp|Los colores/);
   assert.doesNotMatch(pedido([c], contexto()), /traducciones/);
 });
@@ -180,4 +180,17 @@ test('en inglés está completo', async (t) => {
   assert.match(p, /When you are done, delete this file \(`a\.md`\)/);
   assert.match(p, /Apply the Retoque request in `a\.md`\./);
   assert.doesNotMatch(p, /[áéíóúñ¿¡—]|\b(de|la|los|el|que|en|con|si|solo|tema|página)\b/i);
+});
+
+test('un color probado en los dos temas y una medida en dos anchos salen los cuatro', () => {
+  const p = pedido([cambio({ ancho: 390, css: {
+    'background-color': { antes: 'rgb(0, 0, 0)', despues: '#ff922b', tema: 'oscuro', ancho: 1280, otros: [{ antes: 'rgb(255, 255, 255)', despues: '#d9480f', tema: 'claro', ancho: 1280 }] },
+    'border-radius': { antes: '0px', despues: '8px', ancho: 390 },
+    'padding-left': { antes: '14px', despues: '24px', ancho: 1280 },
+    'padding-right': { antes: '14px', despues: '24px', ancho: 1280 },
+  } })], contexto());
+  assert.match(p, /#ffffff` → \*\*`#d9480f`\*\*, tema activo: claro/);
+  assert.match(p, /#000000` → \*\*`#ff922b`\*\*, tema activo: oscuro/);
+  assert.match(p, /`padding-inline`.*24px.*\n {2}- Ancho: 1280 px, desde 1024 px/);
+  assert.match(p, /`border-radius`.*8px.*\n {2}- Ancho: 390 px, por debajo de 640 px: cambiá el valor base/);
 });

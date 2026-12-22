@@ -17,6 +17,11 @@ const SW = 'self.addEventListener("fetch", () => {});';
 function pagina(req, res) {
   res.setHeader('content-security-policy', CSP);
   res.setHeader('permissions-policy', PERMISOS);
+  // A stream that never ends: it only closes when the browser goes away.
+  if (req.url === '/vivo') {
+    req.on('close', () => (pagina.cortado = true));
+    return res.setHeader('content-type', 'text/event-stream').write('data: 1\n\n');
+  }
   if (req.url === '/sw.js') return res.setHeader('content-type', 'text/javascript').setHeader('service-worker-allowed', '/').end(SW);
   res.setHeader('content-type', 'text/html').end('<!doctype html><html><body><h1>Hello</h1></body></html>');
 }
@@ -124,4 +129,20 @@ test('answers --help and --version, and rejects unknown options', () => {
   const rara = correr('3000', '--abrir');
   assert.equal(rara.status, 1);
   assert.match(rara.stderr, /--abrir/);
+});
+
+test('a page left open from another project cannot save here, and streams end with the browser', async t => {
+  const { url } = await abrir(t);
+  const clave = (await (await fetch(`${url}/__retoque/editor.js`)).text()).match(/__retoqueClave="([0-9a-f]+)"/)[1];
+  const mandar = de => fetch(`${url}/__retoque`, { method: 'POST', headers: { origin: url, 'x-retoque': de }, body: 'x' });
+  assert.equal((await mandar('otra')).status, 409);
+  assert.equal((await fetch(`${url}/__retoque`, { headers: { 'x-retoque': 'otra' } })).status, 409);
+  assert.equal((await mandar(clave)).status, 200);
+
+  const corte = new AbortController();
+  const vivo = await fetch(`${url}/vivo`, { signal: corte.signal });
+  await vivo.body.getReader().read();
+  corte.abort();
+  for (let i = 0; i < 40 && !pagina.cortado; i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(pagina.cortado);
 });

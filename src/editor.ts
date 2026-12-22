@@ -1,5 +1,5 @@
 import type { Proyecto } from "./contratos";
-import { Cambios, huella, vacio, type Cambio, type Nota } from "./cambios";
+import { Cambios, clave, huella, vacio, type Cambio, type Nota } from "./cambios";
 import { cerrarColor, type Mando } from "./controles";
 import { estilos } from "./estilos";
 import { alCuadro, cuadros, arrastrar, h } from "./h";
@@ -76,7 +76,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   let alt = false;
   // Lo enviado sobrevive a la recarga que hace el servidor cuando el agente guarda
   // un archivo: si no, la prueba quedaba puesta encima del código nuevo.
-  const ENVIADO = "retoque-enviado";
+  const ENVIADO = `retoque-enviado:${clave}`;
   let enviado: Record<number, string> | null = null;
   try {
     enviado = JSON.parse(localStorage.getItem(ENVIADO) ?? "null");
@@ -89,6 +89,8 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   };
   // Lo que ya se copió, para no decir "Copiado" si después cambió algo.
   let copiado = "";
+  // Dónde quedó guardado, si el aviso no se pudo copiar.
+  let sinAviso = "";
   const firmaDeTodo = () => cambios.lista.map(huella).join();
   let sabeElegir = false;
 
@@ -127,6 +129,8 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   const bAdelante = boton("rehacer", t("Rehacer (Cmd Shift Z)", "Redo (Cmd Shift Z)"), () => deshacer(true));
   const bAntes = boton("ojo", t("Ver cómo era (A)", "See the original (A)"), () => verAntes(!cambios.antes));
   const bEnviar = h("button", { type: "button", clase: "boton claro enviar", title: t("Ver los cambios (E)", "See the changes (E)"), click: () => verEnvio(!envio.classList.contains("va")) }, t("Cambios", "Changes"), cuenta);
+  // En una pantalla angosta se van las que tienen tecla y se usan menos.
+  for (const b of [bPausa, bAdelante]) b.classList.add("ancha");
   // La barra se lleva a cualquier esquina y se queda ahí.
   const ESQUINA = "retoque-esquina";
   let llevada = false;
@@ -258,6 +262,18 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   let proyecto: Proyecto | null = null;
   const leido: Promise<Proyecto | null> = fetch(`${api}/proyecto`).then((r) => (r.ok ? r.json() : null), () => null).then((p) => (proyecto = p));
   const cambios = new Cambios(() => queueMicrotask(refrescar), leido);
+  cambios.alEditar = () => verAntes(false);
+  // El tema y el ancho pueden cambiar con el editor abierto: lo probado es de cada uno.
+  let espera = 0;
+  const ambiente = () => {
+    clearTimeout(espera);
+    espera = window.setTimeout(() => cambios.ambiente(), 60);
+  };
+  const vigiaTema = new MutationObserver(ambiente);
+  for (const x of [document.documentElement, document.body]) vigiaTema.observe(x, { attributeFilter: ["class", "data-theme", "data-mode", "data-color-scheme"] });
+  const oscuro = matchMedia("(prefers-color-scheme: dark)");
+  oscuro.addEventListener("change", ambiente);
+  addEventListener("resize", ambiente);
   const [ponerUno, sacarUno] = [cambios.poner.bind(cambios), cambios.sacar.bind(cambios)];
   cambios.poner = (el, props) => {
     const varios = el === elegido && otros.length > 0;
@@ -325,6 +341,8 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
 
   // ————— Prender, elegir, soltar
   function prender(si: boolean) {
+    // Una nota a medio escribir no se pierde: se sacude y queda.
+    if (!si && !soltarNota()) return;
     activo = si;
     raiz.classList.toggle("activo", si);
     bAbrir.ariaExpanded = String(si);
@@ -1012,7 +1030,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
         elegir(el);
       } },
         h("b", {}, c.nombre, h("span", {}, ` ${c.todos ? t(`y sus ${c.iguales - 1} iguales`, `and ${c.iguales - 1} alike`) : c.detalle}`)),
-        ...resumen(c).filter((f) => !/^(flex-(grow|shrink|basis)|display|(min|max)-(width|height))$/.test(f.prop)).map((f) => linea(f.prop, f.antes, f.despues)),
+        ...resumen(c).filter((f) => !/^(flex-(grow|shrink|basis)|display|(min|max)-(width|height))$/.test(f.prop)).map((f, _, l) => linea(l.some((x) => x !== f && x.prop === f.prop) ? `${f.prop} (${f.tema ? (f.tema === "claro" ? t("claro", "light") : t("oscuro", "dark")) : `${f.ancho} px`})` : f.prop, f.antes, f.despues)),
         c.texto && linea(t("texto", "text"), "", `“${c.texto.despues}”`),
         c.orden && linea(t("orden", "order"), "", t("cambiado", "changed")),
         c.mudado && linea(t("lugar", "place"), "", t("en otro contenedor", "in another container")),
@@ -1034,7 +1052,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
         h("button", { type: "button", clase: "icono chico", title: t("Cerrar", "Close"), "aria-label": t("Cerrar", "Close"), html: icono("cerrar"), click: () => verEnvio(false) })),
       h("div", { clase: "lista", "data-lenis-prevent": true }, ...items),
       h("div", { clase: "pie" },
-        (enviado || copiado) && h("p", {}, h("i", { html: icono("listo") }), enviado ? t("Guardado. Pegale el aviso a tu agente.", "Saved. Paste the prompt to your agent.") : t("Copiado. Pegáselo a tu agente.", "Copied. Paste it to your agent.")),
+        (enviado || copiado) && h("p", {}, h("i", { html: icono("listo") }), enviado && sinAviso ? t(`Guardado en ${sinAviso}`, `Saved to ${sinAviso}`) : enviado ? t("Guardado. Pegale el aviso a tu agente.", "Saved. Paste the prompt to your agent.") : t("Copiado. Pegáselo a tu agente.", "Copied. Paste it to your agent.")),
         h("div", {},
           h("button", { type: "button", clase: "boton solo", title: t("Guardar en un archivo temporal (S)", "Save to a temporary file (S)"), "aria-label": t("Guardar en un archivo temporal", "Save to a temporary file"), html: icono("guardar"), click: guardar }),
           h("button", { type: "button", clase: "boton claro", title: t("Copiar el pedido (Cmd Enter)", "Copy the request (Cmd Enter)"), click: copiar }, h("i", { html: icono("copiar") }), t("Copiar pedido", "Copy request")))));
@@ -1074,13 +1092,14 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       const cuerpo = await armar();
       const foto = Object.fromEntries(cambios.lista.map((c) => [c.id, huella(c)]));
       const destino = (await leido)?.pedido;
-      const r = await fetch(api, { method: "POST", body: destino ? `${cuerpo}\n---\n\n${cierreGuardado(destino)}\n` : cuerpo });
+      const r = await fetch(api, { method: "POST", headers: { "x-retoque": clave }, body: destino ? `${cuerpo}\n---\n\n${cierreGuardado(destino)}\n` : cuerpo });
       if (!r.ok) throw new Error(String(r.status));
       archivo = (await r.json()).archivo;
       anotarEnviado(foto);
       return avisoGuardado(archivo);
     })();
     const copio = await alPortapapeles(aviso);
+    sinAviso = copio ? "" : archivo;
     if (!archivo) return decir(t("No se pudo guardar. Usá Copiar.", "Could not save. Use Copy."));
     decir(copio ? t(`Guardado en ${archivo}. Copié el aviso para tu agente.`, `Saved to ${archivo}. The prompt for your agent is copied.`) : t(`Guardado en ${archivo}.`, `Saved to ${archivo}.`), 6000);
     refrescar();
@@ -1089,7 +1108,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   // El agente borra el pedido cuando lo aplicó: la prueba se va y queda el código nuevo.
   const buzon = window.setInterval(async () => {
     if (!enviado) return;
-    const r = await fetch(api).then((x) => (x.ok ? x.json() : null), () => null);
+    const r = await fetch(api, { headers: { "x-retoque": clave } }).then((x) => (x.ok ? x.json() : null), () => null);
     if (!r || r.pendiente || !enviado) return;
     const foto = enviado;
     anotarEnviado(null);
@@ -1321,6 +1340,10 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   seguir();
 
   return () => {
+    vigiaTema.disconnect();
+    oscuro.removeEventListener("change", ambiente);
+    removeEventListener("resize", ambiente);
+    clearTimeout(espera);
     cancelAnimationFrame(cuadro);
     clearInterval(buzon);
     clearTimeout(reloj);

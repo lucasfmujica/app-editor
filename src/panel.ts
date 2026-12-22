@@ -49,16 +49,15 @@ export function panelDe(el: HTMLElement | SVGElement, cambios: Cambios, m: Mando
   const e = getComputedStyle(el);
   const poner = (props: Record<string, string>) => cambios.poner(el, props);
   const del = (prop: string, max = 8) => () => sugeridos(el, prop, max);
-  const tocados = () => cambios.buscar(el)?.css ?? {};
 
   const fila = (texto: string, props: string[], ...controles: (Node | false)[]) => {
     const l = h("button", { type: "button", clase: "rotulo", click: () => {
-      if (!props.some((p) => tocados()[p])) return;
+      if (!props.some((p) => cambios.puesto(el, p))) return;
       m.empezar();
       cambios.sacar(el, props);
     } }, texto);
     m.refrescos.push(() => {
-      const si = props.some((p) => tocados()[p]);
+      const si = props.some((p) => cambios.puesto(el, p));
       l.classList.toggle("tocado", si);
       l.title = si ? t("Volver a como estaba", "Reset") : "";
       l.tabIndex = si ? 0 : -1;

@@ -40,4 +40,8 @@ export type Valor = {
   tokens?: Token[];
   /** El tema activo al cambiarlo. Siempre está en las propiedades de color. */
   tema?: Tema;
+  /** El ancho de la ventana al cambiarlo. */
+  ancho?: number;
+  /** Lo que se probó en la misma propiedad en el otro tema, o en otro tramo de ancho. */
+  otros?: Valor[];
 };

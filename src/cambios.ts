@@ -1,7 +1,7 @@
 import type { Origen, Proyecto, Tema, Valor } from "./contratos";
 import { firma, origen } from "./origen";
 import { componentes, detalle, iguales, nombre, selector } from "./pagina";
-import { candidatos, tema } from "./tokens";
+import { candidatos, cortes, tema } from "./tokens";
 
 // Lo que la persona fue probando. La página no se toca: todo vive en una hoja
 // de estilos aparte que se prende y se apaga, y en la lista que sale para el
@@ -38,15 +38,22 @@ export type Cambio = {
   notas: Nota[];
 };
 
+// Todo lo que se probó en una propiedad: lo último y lo de otro tema u otro ancho.
+export const variantes = (v: Valor): Valor[] => [v, ...(v.otros ?? [])];
+
 // Lo que se probó, sin lo que se averigua después (archivo, tokens): para saber si cambió algo desde que se guardó.
 export const huella = (c: Cambio) =>
-  JSON.stringify([c.ruta, c.selector, c.todos, Object.entries(c.css).map(([p, v]) => [p, v.despues]), c.texto?.despues, c.orden?.nuevo, c.mudado?.a, c.mudado?.lugar, c.notas.map((n) => n.texto)]);
+  JSON.stringify([c.ruta, c.selector, c.todos, Object.entries(c.css).map(([p, v]) => [p, ...variantes(v).map((x) => [x.despues, x.tema, x.ancho])]), c.texto?.despues, c.orden?.nuevo, c.mudado?.a, c.mudado?.lugar, c.notas.map((n) => n.texto)]);
 
 const DE_COLOR = /(^|-)color$|^(fill|stroke)$/;
 // Lo que suele escribir una animación en el style del elemento.
 const DE_ANIMAR: Record<string, string[]> = { translate: ["transform", "translate"], opacity: ["opacity"], display: ["visibility"], width: ["width"], height: ["height"] };
 
-const GUARDADO = "retoque";
+// Los puertos se repiten entre proyectos y worktrees: lo guardado en el navegador lleva la marca
+// de la carpeta donde se corrió el editor (la pone lib/editor.js), así no se mezclan.
+export const clave = (globalThis as unknown as { __retoqueClave?: string }).__retoqueClave ?? "";
+const GUARDADO = `retoque:${clave}`;
+const tramo = (ancho: number) => cortes().filter((x) => x <= ancho).length;
 const marcaDe = (id: number) => `data-ed-${id}`;
 
 export const vacio = (c: Cambio) => !Object.keys(c.css).length && !c.texto && !c.orden && !c.mudado && !c.notas.length;
@@ -88,13 +95,46 @@ export class Cambios {
   aca = () => this.lista.filter((c) => c.ruta === location.pathname);
   cuantos = () => this.lista.filter((c) => !vacio(c)).length;
 
+  // Al editar mientras se ve cómo era, se vuelve a la prueba: si no, se cambia a ciegas.
+  alEditar = () => {};
+
   // Antes de tocar algo: lo que Cmd+Z va a devolver.
   marcar() {
-    this.temaAhora = this.sinPrueba(tema);
+    this.alEditar();
+    this.mirarTema();
     const foto = JSON.stringify(this.lista);
     if (this.atras.at(-1) !== foto) this.atras.push(foto);
     if (this.atras.length > 100) this.atras.shift();
     this.adelante = [];
+  }
+
+  // Un color vale en el tema en que se probó; una medida, en su tramo de ancho.
+  private aqui = (p: string, v: Valor) => (DE_COLOR.test(p) ? !v.tema || v.tema === this.temaAhora : tramo(v.ancho ?? innerWidth) === tramo(innerWidth));
+
+  // La que se ve ahora. Un color del otro tema no se pinta; una medida de otro ancho sí, hasta que se cambie en este.
+  private vigente = (p: string, v: Valor): Valor | undefined => variantes(v).find((x) => this.aqui(p, x)) ?? (DE_COLOR.test(p) ? undefined : v);
+
+  puesto(el: Element, p: string): boolean {
+    const v = this.buscar(el)?.css[p];
+    return !!v && !!this.vigente(p, v);
+  }
+
+  private dejar(c: Cambio, p: string, lista: Valor[]) {
+    if (!lista.length) return void delete c.css[p];
+    const [{ otros: _, ...v }, ...resto] = lista;
+    c.css[p] = { ...v, ...(resto.length && { otros: resto.map(({ otros: _, ...x }) => x) }) };
+  }
+
+  // Cambió el tema o el ancho de la ventana: puede tocar otra variante. True si hay que volver a pintar.
+  private mirarTema(): boolean {
+    const antes = `${this.temaAhora} ${this.tramoAhora}`;
+    this.temaAhora = this.sinPrueba(tema);
+    this.tramoAhora = tramo(innerWidth);
+    return antes !== `${this.temaAhora} ${this.tramoAhora}`;
+  }
+  private tramoAhora = 0;
+  ambiente() {
+    if (this.lista.length && this.mirarTema()) this.pintar();
   }
 
   // La página como es, sin lo que se está probando. No llega a dibujarse, y sin
@@ -129,15 +169,18 @@ export class Cambios {
   // Lo que el agente necesita y no hace falta mientras se arrastra: archivo, tokens y área táctil.
   async completar(): Promise<void> {
     const raiz = (await this.proyecto)?.raiz ?? "";
+    this.ambiente();
     await Promise.all(this.aca().filter((c) => !vacio(c)).map(async (c) => {
       const el = this.original(c);
       if (!el) return;
       const visto = this.reflejo(el);
-      for (const [p, v] of Object.entries(c.css)) {
-        const tokens = candidatos(el, p, v.despues);
-        if (tokens.length) v.tokens = tokens;
-        else delete v.tokens;
-      }
+      // Un token puede valer otra cosa en el otro tema o ancho: cada valor se busca solo en el suyo.
+      for (const [p, v] of Object.entries(c.css))
+        for (const x of variantes(v).filter((x) => this.aqui(p, x))) {
+          const tokens = candidatos(el, p, x.despues);
+          if (tokens.length) x.tokens = tokens;
+          else delete x.tokens;
+        }
       delete c.toque;
       if (Object.keys(c.css).length && el.matches("button, a, input, select, textarea, summary, [role=button]") && getComputedStyle(visto).display !== "inline") {
         const era = this.sinPrueba(() => el.getBoundingClientRect());
@@ -260,13 +303,13 @@ export class Cambios {
     const o = this.original(c) as HTMLElement | null;
     // Sacar o correr uno es sobre ese; lo demás, sobre todos los que escribe la misma línea.
     if (!c.alcance && !Object.keys(c.css).length) c.todos = !solo && !props.translate && props.display !== "none" && this.mismos(this.espejo(el));
-    const t = (this.temaAhora ??= this.sinPrueba(tema));
+    this.temaAhora ??= this.sinPrueba(tema);
     for (const [p, v] of Object.entries(props)) {
-      const ya = c.css[p];
-      const color = DE_COLOR.test(p);
-      const antes = !ya ? e.getPropertyValue(p) : color && ya.tema !== t && o ? this.sinPrueba(() => getComputedStyle(o).getPropertyValue(p)) : ya.antes;
-      if (v === antes) delete c.css[p];
-      else c.css[p] = { antes, despues: v, ...(color && { tema: t }) };
+      const ya = c.css[p] ? variantes(c.css[p]) : [];
+      const esta = ya.find((x) => this.aqui(p, x));
+      const antes = esta ? esta.antes : ya.length && o ? this.sinPrueba(() => getComputedStyle(o).getPropertyValue(p)) : e.getPropertyValue(p);
+      const resto = ya.filter((x) => x !== esta);
+      this.dejar(c, p, v === antes ? resto : [{ antes, despues: v, ancho: innerWidth, ...(DE_COLOR.test(p) && { tema: this.temaAhora }) }, ...resto]);
       if (o && DE_ANIMAR[p]?.some((x) => o.style.getPropertyValue(x))) c.animadas = [...new Set([...(c.animadas ?? []), p])];
     }
     c.ancho = innerWidth;
@@ -276,7 +319,11 @@ export class Cambios {
   sacar(el: Element, props: string[]) {
     const c = this.buscar(el);
     if (!c) return;
-    for (const p of props) delete c.css[p];
+    for (const p of props) {
+      const v = c.css[p];
+      const esta = v && this.vigente(p, v);
+      if (esta) this.dejar(c, p, variantes(v).filter((x) => x !== esta));
+    }
     this.pintar();
   }
 
@@ -360,6 +407,7 @@ export class Cambios {
   // React rehace un pedazo de la página.
   pintar() {
     if (!this.lista_) return this.avisar();
+    if (!this.temaAhora) this.mirarTema();
     const aca = this.aca();
     let reglas = this.mudanzas(aca);
     const conTexto = new Set<Element>();
@@ -371,7 +419,7 @@ export class Cambios {
       const todos = new Set([...grupo, ...grupo.map((x) => this.reflejo(x))]);
       document.querySelectorAll(`[${m}]`).forEach((x) => !todos.has(x) && x.removeAttribute(m));
       todos.forEach((x) => x.hasAttribute(m) || x.setAttribute(m, ""));
-      const cuerpo = Object.entries(c.css).map(([p, v]) => `${p}:${v.despues}!important`).join(";");
+      const cuerpo = Object.entries(c.css).map(([p, v]) => [p, this.vigente(p, v)] as const).filter(([, v]) => v).map(([p, v]) => `${p}:${v!.despues}!important`).join(";");
       if (cuerpo) reglas += `[${m}]{${cuerpo}}\n`;
       c.orden?.nuevo.forEach((viejo, lugar) => {
         reglas += `[${m}]>:nth-child(${viejo + 1}){order:${lugar}!important}\n`;

@@ -226,9 +226,21 @@ async function probar(nombre, i) {
     const oscuro = await copiar();
     assert.match(oscuro, /tema activo: oscuro/);
     assert.match(oscuro, /--accent/);
+    // El mismo color también en claro: quedan los dos, cada uno con su tema y su token.
+    await p.evaluate(() => document.documentElement.classList.remove('dark'));
+    const fondo = () => p.evaluate(() => getComputedStyle(document.querySelector('.boton')).backgroundColor);
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('.boton')).backgroundColor === 'rgb(238, 238, 238)');
+    await elegir('.boton');
+    await escribir('Color del relleno, en hexadecimal', 'D9480F');
+    const ambos = await copiar();
+    assert.match(ambos, /D9480F[^\n]*tema activo: claro[^\n]*--accent/);
+    assert.match(ambos, /FF922B[^\n]*tema activo: oscuro[^\n]*--accent/);
+    assert.equal(await fondo(), 'rgb(217, 72, 15)');
+    await p.evaluate(() => document.documentElement.classList.add('dark'));
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('.boton')).backgroundColor === 'rgb(255, 146, 43)');
     await p.evaluate(() => document.documentElement.classList.remove('dark'));
     await vaciar();
-    bien('color oscuro');
+    bien('color oscuro, los dos temas');
 
     // Padding: con el alcance de la línea que escribe las tres tarjetas y el corte de ancho.
     await elegir('.card');
@@ -243,14 +255,29 @@ async function probar(nombre, i) {
       assert.match(aire, /los 3 iguales/);
       assert.equal(await p.evaluate(() => [...document.querySelectorAll('.card')].filter(x => getComputedStyle(x).paddingLeft === '24px').length), 3);
     }
+    // La misma medida en un teléfono: otro valor de partida y el de escritorio sigue.
+    await p.setViewportSize({ width: 390, height: 780 });
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => [...document.querySelector('[data-retoque]').shadowRoot.querySelectorAll('.herramientas button')].filter(b => b.offsetWidth).every(b => b.getBoundingClientRect().left >= 20));
+    await elegir('.card');
+    await escribir('padding a los costados', '16');
+    const dos = await copiar();
+    assert.match(dos, /`padding-inline`: `10px` → \*\*`16px`\*\*[^\n]*\n {2}- Ancho: 390 px, por debajo de 640/);
+    assert.match(dos, /`14px` → \*\*`24px`\*\*[^\n]*\n {2}- Ancho: 1280 px, desde 1024/);
+    await p.setViewportSize({ width: 1280, height: 860 });
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('.card')).paddingLeft === '24px');
     await vaciar();
-    bien('padding, alcance, corte');
+    bien('padding, alcance, corte, 390 px');
 
     // Solo una nota, sin tocar nada de CSS.
     await p.keyboard.press('c');
     const b = await p.locator('h1').boundingBox();
     await p.mouse.click(b.x + 20, b.y + 10);
     await p.keyboard.type('Que entre desde abajo');
+    // Cerrar el editor con la nota a medio escribir no la pierde.
+    await p.keyboard.press('Alt+e');
+    assert.equal(await p.locator('[data-retoque] .nota.va textarea').inputValue(), 'Que entre desde abajo');
+    await esperar(50);
     await p.keyboard.press('Enter');
     const nota = await copiar();
     assert.match(nota, /Que entre desde abajo/);
@@ -274,6 +301,35 @@ async function probar(nombre, i) {
     rmSync(guardado);
     await p.waitForFunction(() => !document.querySelector('[data-retoque]').shadowRoot.querySelector('.pin'), null, { timeout: 8000 });
     bien('guardar, recargar, aplicado, git limpio');
+
+    // Otro proyecto en el mismo puerto: ni ve estos cambios ni los da por aplicados.
+    if (nombre === 'html') {
+      await elegir('.boton');
+      await escribir('Color del relleno, en hexadecimal', 'FF0000');
+      await esperar(600);
+      const otra = join(BASE, 'otro', 'html');
+      mkdirSync(otra, { recursive: true });
+      const vieja = editor;
+      const cerro = new Promise(r => vieja.once('exit', r));
+      vieja.kill();
+      await cerro;
+      const mismo = new URL(url).port;
+      editor = spawn(process.execPath, [join(AQUI, '../bin/editor.js'), puerto, '--no-open'], { cwd: otra });
+      let dice = '';
+      editor.stdout.on('data', d => (dice += d));
+      for (let n = 0; n < 100 && !/localhost:47\d\d/.test(dice); n++) await esperar(100);
+      assert.ok(dice.includes(`localhost:${mismo}`), dice);
+      // El 409 que sigue es a propósito y el navegador lo anota: lo de antes tiene que estar limpio.
+      assert.deepEqual(consola, [], 'consola');
+      const viejo = await p.evaluate(() => fetch('/__retoque', { headers: { 'x-retoque': window.__retoqueClave } }).then(r => r.status));
+      assert.equal(viejo, 409);
+      consola.length = 0;
+      await p.reload({ waitUntil: 'load' });
+      await abrir();
+      await esperar(700);
+      assert.equal(await fondo(), 'rgb(238, 238, 238)');
+      bien('otro proyecto en el mismo puerto');
+    }
 
     // El HMR pasa por el proxy.
     if (e.tarjetas) {
@@ -312,12 +368,15 @@ const claves = Object.keys(ENTORNOS);
 // De a tres: los cinco servidores juntos compiten y dan falsos cortes por tiempo.
 const cola = [...cuales];
 const hechos = [];
-await Promise.all([0, 1, 2].map(async () => {
+const tanda = async cola => {
   for (let n; (n = cola.shift()); ) {
     const r = await probar(n, claves.indexOf(n));
     hechos.push(r);
     console.log(`${r.ok ? 'bien' : 'MAL '} ${n}: ${r.pasos.join(' · ')}${r.ok ? '' : `\n${r.error}`}`);
     if (r.ok && process.argv.includes('--muestra')) console.log(r.muestra);
   }
-}));
+};
+// El de HTML va solo: suelta su puerto y lo vuelve a tomar.
+await tanda(cola.splice(0, cola[0] === 'html' ? 1 : 0));
+await Promise.all([0, 1, 2].map(() => tanda(cola)));
 process.exitCode = hechos.every(r => r.ok) ? 0 : 1;

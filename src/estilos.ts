@@ -232,17 +232,18 @@ span.chico { font-size: 11px; color: var(--gris); }
 .caja { position: relative; }
 .caja .icono { position: absolute; right: 4px; top: 4px; opacity: 0; transition: opacity 0.2s, color 0.2s, background-color 0.2s; }
 .caja:hover .icono, .caja .icono:focus-visible { opacity: 1; }
-.envio .pie { display: grid; gap: 10px; padding: 11px 12px 12px 14px; border-top: 1px solid var(--raya); }
+.envio .pie { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 11px 12px 12px 14px; border-top: 1px solid var(--raya); }
 .envio .pie > div { display: flex; gap: 6px; margin-left: -2px; }
 .envio .pie .claro { flex: 1; }
-.envio .pie p { display: flex; align-items: center; gap: 7px; color: var(--gris); white-space: nowrap; }
+.envio .pie p { display: flex; align-items: center; gap: 7px; color: var(--gris); line-height: 1.4; overflow-wrap: anywhere; }
+.envio .pie p i { flex: none; }
 .boton i { display: flex; gap: 4px; margin-right: 8px; }
 .envio .pie p i { color: var(--marca); }
 
 /* La barra: cerrada es un círculo, abierta es una pastilla */
 .barra { position: absolute; right: 20px; bottom: 20px; display: flex; align-items: center; justify-content: flex-end; height: 44px; max-width: 44px; overflow: hidden; pointer-events: auto;
   border-radius: 22px; background: var(--tarjeta); border: 1px solid transparent; transition: max-width 0.5s var(--curva), border-radius 0.5s var(--curva); }
-.activo .barra { max-width: 560px; border-radius: 15px; }
+.activo .barra { max-width: min(560px, calc(100vw - 40px)); border-radius: 15px; }
 /* El isotipo, apagado para que no moleste. Abre y cierra en el mismo lugar, a la derecha; abierto, con el cursor encima es la cruz. */
 .abrir { position: relative; flex: none; width: 42px; height: 42px; color: var(--tinta); touch-action: none; }
 .abrir svg { position: absolute; inset: 0; margin: auto; transition: opacity 0.25s, rotate 0.4s var(--curva), scale 0.4s var(--curva); }
@@ -266,5 +267,12 @@ span.chico { font-size: 11px; color: var(--gris); }
 .tip.va { opacity: 1; visibility: visible; transition-delay: 0.35s; }
 .tip kbd { min-width: 18px; padding: 1px 4px; margin-left: 2px; border-radius: 5px; background: var(--campo-2); color: var(--gris); font: inherit; font-size: 11px; text-align: center; }
 .tip kbd:first-of-type { margin-left: 5px; }
+/* En un teléfono, la barra entra entera, el aviso va arriba y el panel deja ver la página. */
+@media (max-width: 480px) {
+  .herramientas { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .herramientas s, .herramientas .ancha { display: none; }
+  .pista { top: 16px; bottom: auto; }
+  .panel, .envio { max-height: 48vh; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation: none !important; } }
 `;
