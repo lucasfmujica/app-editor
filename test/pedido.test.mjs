@@ -65,9 +65,9 @@ test('solo notas: sin reglas de medidas, colores ni movimientos', () => {
 test('el ancho dice en qué corte cae', () => {
   const a = (ancho, cortes) => pedido([cambio({ ancho, css: radio })], contexto({}, cortes)).match(/- Ancho: .*/)[0];
   assert.equal(a(390), '- Ancho: 390 px, por debajo de 640 px: cambiá el valor base y conservá los de anchos mayores');
-  assert.match(a(800), /entre 768 y 1024 px: .*sin romper los anchos menores/);
+  assert.match(a(800), /entre 768 y 1024 px: si la propiedad ya cambia en ese corte.*valor base/);
   assert.match(a(768), /entre 768 y 1024 px/);
-  assert.match(a(1024), /desde 1024 px: .*sin romper los anchos menores/);
+  assert.match(a(1024), /desde 1024 px: si la propiedad ya cambia en ese corte.*valor base/);
   assert.match(a(1440, [1024, 640]), /desde 1024 px/);
   assert.equal(a(800, []), '- Ancho: 800 px');
 });

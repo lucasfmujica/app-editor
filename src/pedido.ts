@@ -87,22 +87,19 @@ function valor(f: Fila): string {
 // Qué corte es ese ancho. Cómo escribirlo solo importa si cambió algún estilo.
 function ancho(c: Cambio, crudos: number[]): string {
   const cortes = [...new Set(crudos)].filter((x) => x > 0).sort((a, b) => a - b);
-  const estilos = Object.keys(c.css).length > 0;
+  const medidas = Object.entries(c.css).some(([prop, v]) => !v.tema && !/(^|-)color$|^(fill|stroke)$/.test(prop));
   let s = t(`- Ancho: ${c.ancho} px`, `- Width: ${c.ancho} px`);
   if (!cortes.length) return s;
   const hasta = cortes.find((x) => c.ancho < x);
   const desde = cortes.filter((x) => c.ancho >= x).at(-1);
-  if (desde === undefined) {
-    s += t(`, por debajo de ${hasta} px`, `, below ${hasta} px`);
-    if (estilos) s += t(": cambiá el valor base y conservá los de anchos mayores", ": change the base value and keep the ones for larger widths");
-  } else if (hasta === undefined) {
-    s += t(`, desde ${desde} px`, `, from ${desde} px up`);
-    if (estilos) s += t(": cambialo desde ese corte, sin romper los anchos menores", ": change it from that breakpoint up, without breaking smaller widths");
-  } else {
-    s += t(`, entre ${desde} y ${hasta} px`, `, between ${desde} and ${hasta} px`);
-    if (estilos) s += t(": cambialo en ese tramo, sin romper los anchos menores ni los mayores", ": change it in that range, without breaking smaller or larger widths");
-  }
-  return s;
+  if (desde === undefined) s += t(`, por debajo de ${hasta} px`, `, below ${hasta} px`);
+  else if (hasta === undefined) s += t(`, desde ${desde} px`, `, from ${desde} px up`);
+  else s += t(`, entre ${desde} y ${hasta} px`, `, between ${desde} and ${hasta} px`);
+  // Un color vale para todos los anchos. Una medida, solo si la propiedad ya cambia en ese corte.
+  if (!medidas) return s;
+  return s + (desde === undefined
+    ? t(": cambiá el valor base y conservá los de anchos mayores", ": change the base value and keep the ones for larger widths")
+    : t(": si la propiedad ya cambia en ese corte, tocá ese valor y no rompas los demás anchos; si no, cambiá el valor base", ": if the property already changes at that breakpoint, edit that value and do not break the other widths; if not, change the base value"));
 }
 
 // ————— Un elemento
