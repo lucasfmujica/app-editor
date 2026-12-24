@@ -4,6 +4,7 @@
 
 import type { Base, Tema, Token } from "./contratos";
 import { escrito, usados, type Rgba } from "./pagina";
+import { esWebflow } from "./webflow";
 
 type Familia = "color" | "letra" | "radio" | "peso" | "interlinea" | "interletra" | "borde" | "opacidad" | "alinear" | "espacio" | "medida";
 /** Un número con unidad ya resuelta: `px`, o nada. */
@@ -843,9 +844,6 @@ export const cortes: () => number[] = seguro(() => {
   const { minimos, maximos } = lectura();
   return esWebflow() ? cortesWebflow(minimos) : [...new Set([...minimos, ...maximos])].sort((a, b) => a - b);
 }, () => []);
-
-// Lo que Webflow escribe en cada página, publicada o exportada.
-const esWebflow = () => !!document.querySelector('html[data-wf-site], html[data-wf-page], meta[name="generator" i][content^="Webflow" i]');
 
 /** Desde dónde se escriben los anchos de esta página. */
 export const baseDeAnchos: () => Base = seguro(() => {

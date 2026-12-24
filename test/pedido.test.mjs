@@ -191,7 +191,8 @@ test('en inglés está completo', async (t) => {
     texto: { antes: 'Save', despues: '' }, orden: { quienes: ['A', 'B'], nuevo: [1, 0] }, mudado: { a: 'main', lugar: 0, dice: 'last in the row' }, notas: [nota('Bolder', { junto: ['p'] })],
   });
   const p = en.pedido([todo(390), todo(800), { ...todo(1200), ruta: '/b' }], contexto({ stack: ['GSAP', 'Lenis'], textos: ['messages/fr.json'] }))
-    + en.pedido([cambio({ nombre: 'Button', detalle: '', notas: [nota('x')] })], nada) + en.cierreGuardado('a.md') + en.avisoGuardado('a.md');
+    + en.pedido([cambio({ nombre: 'Button', detalle: '', notas: [nota('x')] })], nada)
+    + ['Client-First', 'Lumos', 'Mast', undefined].map((framework) => en.pedido([todo(390)], { ...nada, webflow: { framework } })).join('') + en.pedido([cambio({ nombre: 'Button', detalle: '', notas: [nota('x')] })], { ...nada, webflow: {} }) + en.cierreGuardado('a.md') + en.avisoGuardado('a.md');
   assert.match(p, /active theme: dark/);
   assert.match(p, /active theme: not recorded/);
   assert.match(p, /below 640 px: change the base value/);
@@ -200,6 +201,29 @@ test('en inglés está completo', async (t) => {
   assert.match(p, /When you are done, delete this file \(`a\.md`\)/);
   assert.match(p, /Apply the Retoque request in `a\.md`\./);
   assert.doesNotMatch(p, /[áéíóúñ¿¡—]|\b(de|la|los|el|que|en|con|si|solo|tema|página)\b/i);
+});
+
+test('en Webflow habla de clases del sitio, no de archivos ni de Tailwind', () => {
+  const wf = { framework: 'Client-First', dominio: 'www.ejemplo.com', sitio: 'abc123' };
+  const c = cambio({ componentes: [], selector: '.section_hero .button', etiqueta: '<a class="button w-button">', iguales: 3, css: { ...radio, color: { antes: '#000', despues: '#fff', tema: 'claro' } },
+    texto: { antes: 'a', despues: 'b' }, orden: { quienes: ['A', 'B'], nuevo: [1, 0] }, mudado: { a: '.nav_menu', lugar: 0, dice: 'primero en la fila' }, notas: [nota('x')] });
+  const sacado = cambio({ id: 2, componentes: [], css: { display: { antes: 'flex', despues: 'none' } } });
+  const p = pedido([c, sacado], { proyecto: proyecto({ stack: [], reglas: [], textos: ['messages/es.json'] }), cortes: [], webflow: wf });
+  assert.match(p, /El sitio no cambió todavía: aplicalos en Webflow/);
+  assert.match(p, /- Sitio: Webflow \(Client-First\), `www\.ejemplo\.com`, id `abc123`/);
+  assert.match(p, /combos `is-`/);
+  assert.match(p, /una prop, una variante o un combo sobre su clase/);
+  assert.match(p, /Mové el elemento ahí en la estructura/);
+  assert.match(p, /si es una lista del CMS/);
+  assert.match(p, /Si el texto sale del CMS/);
+  assert.match(p, /sacá el elemento en Webflow/);
+  assert.match(p, /No publiques el sitio/);
+  assert.doesNotMatch(p, /Tailwind|JSX|Archivo:|código|CLAUDE|AGENTS|p-\[|traducciones|Proyecto:|—/);
+  const con = (webflow, x) => pedido([cambio({ notas: [nota('x')] })], { ...contexto(x), webflow });
+  assert.match(con({ framework: 'Lumos' }), /`u-`[\s\S]*`CLAUDE\.md`|`CLAUDE\.md`[\s\S]*`u-`/);
+  assert.match(con({ framework: 'Mast' }), /`cc-`/);
+  assert.match(con({}), /- Sitio: Webflow\n- Proyecto: acme[\s\S]*forma de nombrar/);
+  assert.equal(con(null), con(undefined));
 });
 
 test('un color probado en los dos temas y una medida en dos anchos salen los cuatro', () => {
