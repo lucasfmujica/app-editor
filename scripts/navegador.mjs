@@ -283,7 +283,30 @@ async function probar(nombre, i) {
     assert.match(nota, /Que entre desde abajo/);
     assert.match(nota, /Selector: `[^`]*h1`/);
     assert.doesNotMatch(nota, /tema activo/);
-    bien('solo nota');
+    // La copia breve, y sin CSS queda afuera lo que solo era CSS. La elección sobrevive a la recarga.
+    const formato = f => p.locator(`[data-retoque] .envio [data-formato="${f}"]`);
+    await formato('breve').click();
+    const corta = await copiar();
+    assert.match(corta, /- Dónde: [^\n]*h1`\n- Nota: Que entre desde abajo/);
+    assert.ok(corta.length * 2 < nota.length, `${corta.length} de ${nota.length}`);
+    await p.keyboard.press('v');
+    await elegir('.boton');
+    await escribir('Color del relleno, en hexadecimal', 'D9480F');
+    assert.match(await copiar(), /background-color[^\n]*D9480F/i);
+    await formato('sincss').click();
+    const sinCss = await copiar();
+    assert.match(sinCss, /Que entre desde abajo/);
+    assert.doesNotMatch(sinCss, /background-color/);
+    assert.match(await p.locator('[data-retoque] .pista').textContent(), /Quedó afuera 1 cambio/);
+    await p.keyboard.press('Control+z');
+    await p.reload({ waitUntil: 'load' });
+    await abrir();
+    await p.waitForSelector('[data-retoque] .pin', { state: 'attached' });
+    await p.keyboard.press('e');
+    assert.equal(await formato('sincss').getAttribute('aria-pressed'), 'true');
+    await formato('completo').click();
+    assert.match(await copiar(), /## Reglas/);
+    bien('solo nota, breve, sin CSS');
 
     // Guardar: afuera del proyecto, sobrevive a la recarga y se va cuando el agente borra el archivo.
     await p.waitForSelector('[data-retoque] .envio.va');

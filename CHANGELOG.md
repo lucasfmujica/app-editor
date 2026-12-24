@@ -1,5 +1,9 @@
 # Changelog
 
+## Sin publicar
+
+- Copia breve, con o sin los cambios CSS. La completa sigue siendo la de siempre.
+
 ## 1.0.0
 
 Primera versión de Retoque.

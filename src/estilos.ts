@@ -151,6 +151,7 @@ svg { display: block; flex: none; }
 .opciones i { position: absolute; left: 2px; top: 2px; bottom: 2px; width: calc((100% - 4px) / var(--n)); border-radius: 6px; background: var(--alto); transition: translate 0.35s var(--curva), opacity 0.2s; }
 .opciones button { position: relative; display: grid; place-items: center; border-radius: 6px; color: var(--gris); transition: color 0.2s; }
 .opciones button:hover, .opciones [aria-pressed="true"] { color: var(--tinta); }
+.opciones button:disabled { opacity: 0.4; pointer-events: none; }
 
 .matriz { display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); flex: 1; height: 60px; padding: 4px; border-radius: 8px; background: var(--campo); }
 .matriz button { display: grid; place-items: center; border-radius: 5px; }
@@ -233,7 +234,7 @@ span.chico { font-size: 11px; color: var(--gris); }
 .caja .icono { position: absolute; right: 4px; top: 4px; opacity: 0; transition: opacity 0.2s, color 0.2s, background-color 0.2s; }
 .caja:hover .icono, .caja .icono:focus-visible { opacity: 1; }
 .envio .pie { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 11px 12px 12px 14px; border-top: 1px solid var(--raya); }
-.envio .pie > div { display: flex; gap: 6px; margin-left: -2px; }
+.envio .pie > .acciones { display: flex; gap: 6px; margin-left: -2px; }
 .envio .pie .claro { flex: 1; }
 .envio .pie p { display: flex; align-items: center; gap: 7px; color: var(--gris); line-height: 1.4; overflow-wrap: anywhere; }
 .envio .pie p i { flex: none; }

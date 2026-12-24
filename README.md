@@ -38,7 +38,11 @@ Sin argumentos busca los puertos comunes. `--no-open` no abre el navegador.
 
 - **Alt E** abre y cierra. **V** editar, **C** nota, **H** usar la página, **P** pausar, **A** ver cómo era, **E** lista de cambios.
 - **Copiar pedido (Cmd Enter)** es lo principal: el texto se entiende solo y se pega en cualquier agente. Anda también si solo dejaste notas.
-- **Guardar (S)** lo deja en `/tmp/retoque/<proyecto>-<hash>/pedido.md` y copia el aviso de una línea. El hash sale de la ruta de la carpeta, así que cada worktree tiene el suyo, también para lo que queda guardado en el navegador. Cuando el agente borra el archivo, la prueba sale de la página.
+- Arriba del botón elegís qué se copia, y queda elegido para la próxima:
+  - **Completo**: el pedido con todas las reglas y detalles.
+  - **Breve**: dónde está cada cosa, tus notas y los cambios CSS.
+  - **Sin CSS**: lo mismo sin los cambios CSS. Lo que solo era CSS queda afuera; los textos y los cambios de lugar siguen.
+- **Guardar (S)** deja siempre el completo en `/tmp/retoque/<proyecto>-<hash>/pedido.md` y copia el aviso de una línea. El hash sale de la ruta de la carpeta, así que cada worktree tiene el suyo, también para lo que queda guardado en el navegador. Cuando el agente borra el archivo, la prueba sale de la página.
 
 ## Qué lleva el pedido
 
