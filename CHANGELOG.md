@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Copia breve, con o sin los cambios CSS, también para sitios Webflow. La completa sigue siendo la de siempre.
 - El consejo de breakpoints distingue proyectos mobile first de sitios Webflow, y es neutral si no se puede saber.
 - En sitios Webflow, el selector usa las clases y las reglas del pedido hablan de Webflow (Client-First, Lumos y Mast).
 - En el celular, deslizar scrollea y nunca deja un cambio. Para mover algo se mantiene apretado y se arrastra; las esquinas siguen directas.

@@ -6,7 +6,7 @@ import { alCuadro, cuadros, arrastrar, conDedo, sinScrollAlAgarrar, h } from "./
 import { icono, marca } from "./iconos";
 import { ponerIdioma, t } from "./idioma";
 import { corrido, medida, moverA, panelDe } from "./panel";
-import { avisoGuardado, cierreGuardado, pedido, resumen } from "./pedido";
+import { avisoGuardado, breve, cierreGuardado, paraBreve, pedido, resumen } from "./pedido";
 import { baseDeAnchos, cortes } from "./tokens";
 import { webflow } from "./webflow";
 import { color, debajo, detalle, entero, hex, iguales, nombre, selector, soloTexto, textoPropio } from "./pagina";
@@ -17,6 +17,7 @@ import { color, debajo, detalle, entero, hex, iguales, nombre, selector, soloTex
 
 type El = HTMLElement;
 type Herramienta = "editar" | "notas" | "usar";
+type Formato = "completo" | "breve" | "sincss";
 
 const LADOS = ["top", "right", "bottom", "left"] as const;
 const redondo = Math.round;
@@ -90,9 +91,18 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   };
   // Lo que ya se copió, para no decir "Copiado" si después cambió algo.
   let copiado = "";
+  // Qué se copia: el pedido completo o la copia breve, con o sin CSS. Se recuerda entre páginas y proyectos.
+  const FORMATO = "retoque-formato";
+  let preferido: Formato = "completo";
+  try {
+    const f = localStorage.getItem(FORMATO);
+    if (f === "breve" || f === "sincss") preferido = f;
+  } catch {}
+  // Si todo lo probado es CSS, sin CSS no queda nada: mientras tanto va la breve.
+  const formato = (): Formato => (preferido === "sincss" && !paraBreve(cambios.lista, false).length ? "breve" : preferido);
   // Dónde quedó guardado, si el aviso no se pudo copiar.
   let sinAviso = "";
-  const firmaDeTodo = () => cambios.lista.map(huella).join();
+  const firmaDeTodo = () => formato() + cambios.lista.map(huella).join();
   let sabeElegir = false;
 
   // ————— Lo que se dibuja sobre la página
@@ -235,13 +245,16 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       b.dataset.tecla = partes[2];
       b.removeAttribute("title");
     }
-    if (!b?.dataset.ayuda) return void tip.classList.remove("va");
+    // Junto a Copiar la ayuda va abajo, para no tapar qué se copia; con el dedo quedaría pegada.
+    const enAcciones = !!b?.closest(".acciones");
+    if (!b?.dataset.ayuda || (enAcciones && e.pointerType === "touch")) return void tip.classList.remove("va");
     tip.replaceChildren(b.dataset.ayuda, ...b.dataset.tecla!.split(" ").map((t) => h("kbd", {}, t === "Cmd" ? "⌘" : t === "Shift" ? "⇧" : t === "Enter" ? "↵" : t)));
     const r = b.getBoundingClientRect();
     const ancho = tip.offsetWidth;
     tip.style.left = `${Math.max(8, Math.min(innerWidth - ancho - 8, r.left + r.width / 2 - ancho / 2))}px`;
-    tip.style.top = `${r.top < 60 ? r.bottom + 8 : r.top - 8}px`;
-    tip.style.translate = r.top < 60 ? "0 0" : "";
+    const abajo = r.top < 60 || enAcciones;
+    tip.style.top = `${abajo ? r.bottom + 8 : r.top - 8}px`;
+    tip.style.translate = abajo ? "0 0" : "";
     tip.classList.add("va");
   });
   raiz.addEventListener("pointerdown", () => tip.classList.remove("va"), true);
@@ -1072,10 +1085,31 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       h("div", { clase: "lista", "data-lenis-prevent": true }, ...items),
       h("div", { clase: "pie" },
         (enviado || copiado) && h("p", {}, h("i", { html: icono("listo") }), enviado && sinAviso ? t(`Guardado en ${sinAviso}`, `Saved to ${sinAviso}`) : enviado ? t("Guardado. Pegale el aviso a tu agente.", "Saved. Paste the prompt to your agent.") : t("Copiado. Pegáselo a tu agente.", "Copied. Paste it to your agent.")),
-        h("div", {},
-          h("button", { type: "button", clase: "boton solo", title: t("Guardar en un archivo temporal (S)", "Save to a temporary file (S)"), "aria-label": t("Guardar en un archivo temporal", "Save to a temporary file"), html: icono("guardar"), click: guardar }),
+        elegirFormato(),
+        h("div", { clase: "acciones" },
+          h("button", { type: "button", clase: "boton solo", title: t("Guardar completo en un archivo temporal (S)", "Save the full request to a temporary file (S)"), "aria-label": t("Guardar en un archivo temporal", "Save to a temporary file"), html: icono("guardar"), click: guardar }),
           h("button", { type: "button", clase: "boton claro", title: t("Copiar el pedido (Cmd Enter)", "Copy the request (Cmd Enter)"), click: copiar }, h("i", { html: icono("copiar") }), t("Copiar pedido", "Copy request")))));
     envio.querySelector(".lista")!.scrollTop = alto;
+  }
+
+  function elegirFormato() {
+    const actual = formato();
+    const lista: [Formato, string, string][] = [
+      ["completo", t("Completo", "Full"), t("Pedido completo, con reglas y detalles", "Full request, with rules and details")],
+      ["breve", t("Breve", "Short"), t("Breve: notas, selectores y cambios CSS", "Short: notes, selectors and CSS changes")],
+      ["sincss", t("Sin CSS", "No CSS"), t("Breve, sin los cambios CSS", "Short, without the CSS changes")],
+    ];
+    return h("div", { clase: "opciones", role: "group", "aria-label": t("Qué copiar", "What to copy"), style: "--n:3" },
+      h("i", { style: `translate:${lista.findIndex(([f]) => f === actual) * 100}% 0` }),
+      ...lista.map(([f, texto, titulo]) => h("button", { type: "button", title: titulo, "aria-label": titulo, "aria-pressed": String(f === actual), "data-formato": f, disabled: f === "sincss" && !paraBreve(cambios.lista, false).length, click: () => {
+        preferido = f;
+        try {
+          localStorage.setItem(FORMATO, f);
+        } catch {}
+        refrescar();
+        // Se volvió a dibujar: el foco sigue en el que se eligió.
+        envio.querySelector<HTMLElement>(`[data-formato="${f}"]`)?.focus({ preventScroll: true });
+      } }, texto)));
   }
 
   // El texto se termina de armar (archivos, tokens) mientras el navegador ya tiene el permiso
@@ -1089,17 +1123,22 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   }
 
   // Si algún archivo tarda en aparecer, el pedido sale igual: se busca por componente y selector.
-  async function armar(): Promise<string> {
+  async function armar(f: Formato): Promise<string> {
     await Promise.race([cambios.completar(), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
-    return pedido(cambios.lista, { proyecto, cortes: cortes(), base: baseDeAnchos(), webflow: webflow() });
+    const contexto = { proyecto, cortes: cortes(), base: baseDeAnchos(), webflow: webflow() };
+    return f === "completo" ? pedido(cambios.lista, contexto) : breve(cambios.lista, contexto, f === "breve");
   }
 
-  // Lo principal: todo el pedido al portapapeles, para pegarlo en cualquier agente.
+  // Lo principal: al portapapeles en el formato elegido, para pegarlo en cualquier agente.
   async function copiar() {
     if (!cambios.cuantos()) return;
-    if (!(await alPortapapeles(armar()))) return decir(t("No se pudo copiar. Probá con Guardar.", "Could not copy. Try Save."));
+    const f = formato();
+    const afuera = f === "sincss" ? cambios.cuantos() - paraBreve(cambios.lista, false).length : 0;
+    if (!(await alPortapapeles(armar(f)))) return decir(t("No se pudo copiar. Probá con Guardar.", "Could not copy. Try Save."));
     copiado = firmaDeTodo();
-    decir(t("Copiado. Cuando tu agente termine, limpiá la prueba con el tacho.", "Copied. Once your agent is done, clear the trial with the bin."), 5000);
+    decir(afuera
+      ? t(`Copiado sin CSS. ${afuera === 1 ? "Quedó afuera 1 cambio que era" : `Quedaron afuera ${afuera} cambios que eran`} solo CSS.`, `Copied without CSS. Left out ${afuera} ${afuera === 1 ? "change that was" : "changes that were"} CSS only.`)
+      : t("Copiado. Cuando tu agente termine, limpiá la prueba con el tacho.", "Copied. Once your agent is done, clear the trial with the bin."), 5000);
     refrescar();
   }
 
@@ -1108,7 +1147,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     if (!cambios.cuantos()) return;
     let archivo = "";
     const aviso = (async () => {
-      const cuerpo = await armar();
+      const cuerpo = await armar("completo");
       const foto = Object.fromEntries(cambios.lista.map((c) => [c.id, huella(c)]));
       const destino = (await leido)?.pedido;
       const r = await fetch(api, { method: "POST", headers: { "x-retoque": clave }, body: destino ? `${cuerpo}\n---\n\n${cierreGuardado(destino)}\n` : cuerpo });

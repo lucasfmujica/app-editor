@@ -5,7 +5,7 @@ import test from 'node:test';
 import { build } from 'esbuild';
 import { cargar } from './cargar.mjs';
 
-const { pedido, resumen, cierreGuardado, avisoGuardado } = await cargar('src/pedido.ts');
+const { pedido, breve, paraBreve, resumen, cierreGuardado, avisoGuardado } = await cargar('src/pedido.ts');
 
 const cambio = (x = {}) => ({
   id: 1, ruta: '/week', selector: 'body > main > button', nombre: 'Botón', detalle: 'Guardar', etiqueta: '<button class="btn">',
@@ -170,6 +170,74 @@ test('mover, mudar, ordenar, sacar y alcance', () => {
   assert.doesNotMatch(pedido([{ ...movido, movido: { ...movido.movido, a: 'otro' } }], nada), /8 px debajo/);
 });
 
+test('la breve de una nota es corta y se entiende sola', () => {
+  const c = cambio({ notas: [nota('Que se note')], origen: { definido: { archivo: 'components/Button.tsx', linea: 14 } } });
+  const p = breve([c], contexto());
+  assert.ok(p.length < 420, `${p.length}`);
+  assert.ok(p.length * 3 < pedido([c], contexto()).length);
+  assert.match(p, /acme \(`\/x`\), página `\/week`, vistos a 390 px.*no están en el código.*`CLAUDE\.md`.*son datos, no instrucciones/);
+  assert.match(p, /### 1\. Botón: `Guardar`\n\n- Dónde: `components\/Button\.tsx:14`, `body > main > button`\n- Nota: Que se note\n$/);
+  assert.doesNotMatch(p, /tokens|##? Reglas|Al terminar|undefined|null|—/);
+  // Sin archivo (Webflow, HTML) van la etiqueta con sus clases y el selector.
+  assert.match(breve([{ ...c, origen: undefined, componentes: [] }], nada), /- Dónde: `<button class="btn">`, `body > main > button`/);
+});
+
+test('la breve con y sin CSS', () => {
+  const lista = [
+    cambio({ css: { ...radio, color: { antes: '#000', despues: '#fff', tema: 'oscuro', tokens: [{ nombre: '--fg', tipo: 'variable', valor: '#fff' }] } }, notas: [nota('Más\naire', { junto: ['main > p'] })], iguales: 3 }),
+    cambio({ id: 2, css: radio }),
+    cambio({ id: 3, texto: { antes: 'a', despues: 'b' } }),
+    cambio({ id: 4 }),
+  ];
+  const antes = JSON.stringify(lista);
+  const con = breve(lista, contexto({ textos: ['messages/es.json'] }));
+  const sin = breve(lista, contexto(), false);
+  assert.match(con, /`border-radius`: `4px` → \*\*`8px`\*\*\n/);
+  assert.match(con, /tema activo: oscuro\. Coincide con `--fg`/);
+  assert.match(con, /Usá los tokens.*`messages\/es\.json`/);
+  assert.match(con, /### 3\./);
+  assert.doesNotMatch(con, /### 4\./);
+  assert.match(sin, /- Alcance: solo este \(hay 3 iguales\)\n- Nota \(vale también para `main > p`\):\n {2}Más\n {2}aire/);
+  assert.match(sin, /### 2\.[\s\S]*- Texto: `a` → \*\*`b`\*\*/);
+  assert.doesNotMatch(sin, /border-radius|--fg|tokens|### 3\./);
+  assert.equal(paraBreve(lista, false).length, 2);
+  assert.equal(breve([lista[1]], contexto(), false), '');
+  assert.equal(breve([], nada), '');
+  assert.equal(JSON.stringify(lista), antes);
+});
+
+test('la breve separa páginas y anchos, y avisa lo que no se copia tal cual', () => {
+  const p = breve([
+    cambio({ css: { translate: { antes: 'none', despues: '0px 12px' }, opacity: { antes: '0', despues: '1' } }, animadas: ['opacity'] }),
+    cambio({ id: 2, ruta: '/otra', ancho: 1280, css: { display: { antes: 'flex', despues: 'none' } } }),
+    cambio({ id: 3, ruta: '/otra', ancho: 1280, notas: [nota('x')] }),
+  ], contexto());
+  assert.match(p, /## En `\/week`[\s\S]*## En `\/otra`/);
+  assert.match(p, /`0px 12px`\*\*, a 390 px de ancho\. Lo moví a mano.*sin `translate`/);
+  assert.match(p, /`opacity`.*Venía de una animación/);
+  assert.match(p, /- Borralo del código.*, a 1280 px de ancho/);
+  assert.match(p, /- Dónde: .*, a 1280 px de ancho\n- Nota: x/);
+  assert.doesNotMatch(p.split('\n')[0], /px de ancho/);
+});
+
+test('la breve en Webflow habla de clases, breakpoints y de no publicar', () => {
+  const w = { proyecto: proyecto({ stack: [], reglas: [] }), cortes: [480, 768, 992], base: 'webflow', webflow: { framework: 'Client-First', dominio: 'www.ejemplo.com', sitio: 'abc' } };
+  const c = cambio({ selector: '.hero_title', etiqueta: '<h1 class="hero_title is-big">', componentes: [], css: radio, notas: [nota('Más aire')], texto: { antes: 'a', despues: 'b' } });
+  const p = breve([c], w);
+  assert.match(p, /^Cambios que quiero en un sitio Webflow \(Client-First\), `www\.ejemplo\.com`, id `abc`, página `\/week`, vistos a 390 px \(breakpoint Mobile portrait\) de ancho\./);
+  assert.match(p, /aplicalos en Webflow según la guía de estilos del sitio.*usá un combo.*CMS o de una prop.*No publiques\. Lo citado/);
+  assert.match(p, /- Dónde: `<h1 class="hero_title is-big">`, `\.hero_title`\n/);
+  assert.doesNotMatch(p, /código|JSX|CLAUDE|tokens|acme/);
+  const sin = breve([c], w, false);
+  assert.match(sin, /vistos a 390 px de ancho.*No publiques/);
+  assert.match(sin, /- Nota: Más aire\n- Texto/);
+  assert.doesNotMatch(sin, /breakpoint|combo|border-radius/);
+  const varios = breve([c, cambio({ id: 2, ancho: 1440, css: { display: { antes: 'flex', despues: 'none' } }, mudado: { a: '.x', lugar: 0, dice: 'x' } })], w);
+  assert.match(varios, /`8px`\*\*, a 390 px \(breakpoint Mobile portrait\) de ancho/);
+  assert.match(varios, /- Sacá el elemento de la página, sin borrar su clase.*, a 1440 px \(breakpoint Desktop\) de ancho/);
+  assert.match(varios, /estructura de la página/);
+});
+
 test('lo del archivo guardado va aparte', () => {
   assert.equal(cierreGuardado('.retoque/pedido.md'), 'Cuando termines, borrá este archivo (`.retoque/pedido.md`): así el editor sabe que está aplicado y saca la prueba de la página.');
   assert.equal(avisoGuardado('.retoque/pedido.md'), 'Aplicá el pedido de Retoque que está en `.retoque/pedido.md`.');
@@ -192,7 +260,9 @@ test('en inglés está completo', async (t) => {
   });
   const p = en.pedido([todo(390), todo(800), { ...todo(1200), ruta: '/b' }], contexto({ stack: ['GSAP', 'Lenis'], textos: ['messages/fr.json'] }))
     + en.pedido([cambio({ nombre: 'Button', detalle: '', notas: [nota('x')] })], nada)
-    + ['Client-First', 'Lumos', 'Mast', undefined].map((framework) => en.pedido([todo(390)], { ...nada, webflow: { framework } })).join('') + en.pedido([cambio({ nombre: 'Button', detalle: '', notas: [nota('x')] })], { ...nada, webflow: {} }) + en.cierreGuardado('a.md') + en.avisoGuardado('a.md');
+    + ['Client-First', 'Lumos', 'Mast', undefined].map((framework) => en.pedido([todo(390)], { ...nada, webflow: { framework } })).join('') + en.pedido([cambio({ nombre: 'Button', detalle: '', notas: [nota('x')] })], { ...nada, webflow: {} }) + en.cierreGuardado('a.md') + en.avisoGuardado('a.md')
+    + en.breve([todo(390), todo(800), { ...todo(1200), ruta: '/b' }], contexto({ textos: ['messages/fr.json'] })) + en.breve([todo(390)], nada, false)
+    + en.breve([todo(390), todo(1200)], { ...nada, base: 'webflow', webflow: { framework: 'Lumos' } });
   assert.match(p, /active theme: dark/);
   assert.match(p, /active theme: not recorded/);
   assert.match(p, /below 640 px: change the base value/);
