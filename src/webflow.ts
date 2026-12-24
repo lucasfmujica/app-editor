@@ -9,7 +9,7 @@ const deReact = (x: object) => Object.keys(x).some((k) => k.startsWith("__react"
 // Webflow marca el <html> de cada página publicada o exportada. Una app de React que heredó esas marcas
 // se edita en su código: manda React, que se reconoce en el documento o en lo que cuelga de <body>.
 export const esWebflow = (): boolean =>
-  (raiz().hasAttribute("data-wf-site") || raiz().hasAttribute("data-wf-page")) && ![document, raiz(), document.body, ...document.body.children].some(deReact);
+  (raiz().hasAttribute("data-wf-site") || raiz().hasAttribute("data-wf-page") || !!document.querySelector("meta[name='generator'][content^='Webflow']")) && ![document, raiz(), document.body, ...document.body.children].some(deReact);
 
 // Lumos va primero: sus marcas no las usa nadie más. `page-wrapper` no sirve: lo usan Client-First y Mast.
 const FRAMEWORKS: [NonNullable<Webflow["framework"]>, string][] = [

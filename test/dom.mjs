@@ -22,7 +22,7 @@ export function h(que, ...resto) {
   return new Nodo(tag, { ...(clases.length && { class: clases.join(' ') }), ...(id && { id }), ...attrs }, resto);
 }
 
-const PIEZA = /\*|#((?:\\.|[\w-])+)|\.((?:\\.|[\w-])+)|:nth-of-type\((\d+)\)|\[([\w-]+)(?:([*^])='([^']*)')?\]|([a-z][a-z0-9]*)/gy;
+const PIEZA = /\*|#((?:\\.|[\w-])+)|\.((?:\\.|[\w-])+)|:nth-of-type\((\d+)\)|\[([\w-]+)(?:([*^]?)='([^']*)')?\]|([a-z][a-z0-9]*)/gy;
 const limpio = (s) => s.replace(/\\(.)/g, '$1');
 function pieza(n, s) {
   let fin = 0;
@@ -33,7 +33,7 @@ function pieza(n, s) {
     if (clase && !n.classList.includes(limpio(clase))) return false;
     if (tag && n.tagName.toLowerCase() !== tag) return false;
     if (nth && n.parentElement?.children.filter((x) => x.tagName === n.tagName).indexOf(n) !== nth - 1) return false;
-    if (attr && !(op === '*' ? n.getAttribute(attr)?.includes(valor) : op === '^' ? n.getAttribute(attr)?.startsWith(valor) : n.hasAttribute(attr))) return false;
+    if (attr && !(op === '*' ? n.getAttribute(attr)?.includes(valor) : op === '^' ? n.getAttribute(attr)?.startsWith(valor) : op === '' ? n.getAttribute(attr) === valor : n.hasAttribute(attr))) return false;
   }
   if (fin !== s.length) throw new SyntaxError(`selector: ${s}`);
   return true;

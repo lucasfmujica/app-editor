@@ -1,5 +1,5 @@
 import { vacio, variantes, type Cambio, type Nota } from "./cambios";
-import type { Contexto, Lugar, Token, Valor, Webflow } from "./contratos";
+import type { Base, Contexto, Lugar, Token, Valor, Webflow } from "./contratos";
 import { t } from "./idioma";
 
 const LADOS = ["top", "right", "bottom", "left"];
@@ -96,7 +96,7 @@ function valor(f: Fila): string {
 const ordenados = (crudos: number[]) => [...new Set(crudos)].filter((x) => x > 0).sort((a, b) => a - b);
 
 // Qué corte es ese ancho. Cómo escribirlo solo importa si cambió una medida: un color vale para todos los anchos.
-function tramo(px: number, crudos: number[], medidas: boolean): string {
+function tramo(px: number, { cortes: crudos, base }: Contexto, medidas: boolean): string {
   const cortes = ordenados(crudos);
   let s = `${px} px`;
   if (!cortes.length) return s;
@@ -105,10 +105,31 @@ function tramo(px: number, crudos: number[], medidas: boolean): string {
   if (desde === undefined) s += t(`, por debajo de ${hasta} px`, `, below ${hasta} px`);
   else if (hasta === undefined) s += t(`, desde ${desde} px`, `, from ${desde} px up`);
   else s += t(`, entre ${desde} y ${hasta} px`, `, between ${desde} and ${hasta} px`);
-  if (!medidas) return s;
-  return s + (desde === undefined
-    ? t(": cambiá el valor base y conservá los de anchos mayores", ": change the base value and keep the ones for larger widths")
-    : t(": si la propiedad ya cambia en ese corte, tocá ese valor y no rompas los demás anchos; si no, cambiá el valor base", ": if the property already changes at that breakpoint, edit that value and do not break the other widths; if not, change the base value"));
+  return medidas ? s + ": " + comoEscribirlo(px, desde, base) : s;
+}
+
+function comoEscribirlo(px: number, desde: number | undefined, base: Base | undefined): string {
+  if (base === "webflow") return enWebflow(px, desde);
+  if (base !== "mobile") return t(
+    "no se sabe si el proyecto parte de mobile o de desktop. Mirá sus media queries y escribilo para que valga en este tramo sin cambiar los demás anchos",
+    "it is not known whether the project starts from mobile or from desktop. Check its media queries and write it so it applies to this range without changing the other widths");
+  return desde === undefined
+    ? t("cambiá el valor base y conservá los de anchos mayores", "change the base value and keep the ones for larger widths")
+    : t("si la propiedad ya cambia en ese corte, tocá ese valor y no rompas los demás anchos; si no, cambiá el valor base", "if the property already changes at that breakpoint, edit that value and do not break the other widths; if not, change the base value");
+}
+
+// En Webflow la base es Desktop: hacia abajo se pisa con Tablet y los dos Mobile; hacia arriba, con 1280, 1440 y 1920.
+function enWebflow(px: number, desde: number | undefined): string {
+  const menor = px < 480 ? "Mobile portrait" : px < 768 ? "Mobile landscape" : px < 992 ? "Tablet" : "";
+  if (menor) {
+    const hasta = px < 480 ? 479 : px < 768 ? 767 : 991;
+    return t(`en Webflow la base es Desktop, así que cambialo en el breakpoint ${menor} (${hasta} px o menos) y no toques el valor base`, `in Webflow the base is Desktop, so change it at the ${menor} breakpoint (${hasta} px and below) and leave the base value alone`)
+      + (px < 480 ? "" : t(". Los breakpoints menores lo heredan si no tienen valor propio: que sigan como estaban", ". Smaller breakpoints inherit it if they have no value of their own: keep them as they were"));
+  }
+  const enBase = t("cambiá el valor base (Desktop) en Webflow. Los demás breakpoints lo heredan si no tienen valor propio: que sigan como estaban", "change the base value (Desktop) in Webflow. The other breakpoints inherit it if they have no value of their own: keep them as they were");
+  return desde !== undefined && desde >= 1280
+    ? t(`si la propiedad ya cambia en el breakpoint de ${desde} px, tocá ese valor; si no, `, `if the property already changes at the ${desde} px breakpoint, edit that value; if not, `) + enBase
+    : enBase;
 }
 
 // ————— Un elemento
@@ -121,14 +142,15 @@ function archivo(c: Cambio): string {
   return s + buscar + (usado ? t(` (se usa en ${lugar(usado)})`, ` (used in ${lugar(usado)})`) : "");
 }
 
-function elemento(c: Cambio, n: number, cortes: number[], webflow: boolean): string[] {
+function elemento(c: Cambio, n: number, contexto: Contexto): string[] {
+  const { webflow } = contexto;
   const filas = resumen(c);
   const medidas = filas.filter((f) => !deColor(f));
   // Si probó medidas en más de un tramo, el ancho va al lado de cada una.
-  const tramos = new Set(medidas.map((f) => ordenados(cortes).filter((x) => x <= (f.ancho ?? c.ancho)).length));
+  const tramos = new Set(medidas.map((f) => ordenados(contexto.cortes).filter((x) => x <= (f.ancho ?? c.ancho)).length));
   const ancho = tramos.size > 1
     ? t("- Ancho: probé medidas en más de uno, va en cada una", "- Width: I tried sizes at more than one, shown on each")
-    : t("- Ancho: ", "- Width: ") + tramo(medidas[0]?.ancho ?? c.ancho, cortes, medidas.length > 0);
+    : t("- Ancho: ", "- Width: ") + tramo(medidas[0]?.ancho ?? c.ancho, contexto, medidas.length > 0);
   const l = ["", `### ${n}. ${frase(c.nombre)}${c.detalle ? `: ${cod(c.detalle)}` : ""}`, "", ...(webflow ? [] : [archivo(c)])];
   if (c.componentes.length) l.push(t(`- Componente: ${c.componentes.map(cod).join(", dentro de ")}`, `- Component: ${c.componentes.map(cod).join(", inside ")}`));
   l.push(t(`- Elemento: ${cod(c.etiqueta)}`, `- Element: ${cod(c.etiqueta)}`), `- Selector: ${cod(c.selector)}`, ancho);
@@ -142,7 +164,7 @@ function elemento(c: Cambio, n: number, cortes: number[], webflow: boolean): str
         ? t("- Lo saqué de la página (`display: none`): sacá el elemento en Webflow, no lo escondas ni borres su clase. Si puede ser que solo sobre en este ancho, preguntame antes.", "- I took it off the page (`display: none`): remove the element in Webflow, do not hide it or delete its class. If it may only be unwanted at this width, ask me first.")
         : t("- Lo saqué de la página (`display: none`): borralo del código. Si puede ser que solo sobre en este ancho, preguntame antes.", "- I took it off the page (`display: none`): delete it from the code. If it may only be unwanted at this width, ask me first."));
     else l.push(valor(f));
-    if (tramos.size > 1 && !deColor(f)) l.push(t("  - Ancho: ", "  - Width: ") + tramo(f.ancho ?? c.ancho, cortes, true));
+    if (tramos.size > 1 && !deColor(f)) l.push(t("  - Ancho: ", "  - Width: ") + tramo(f.ancho ?? c.ancho, contexto, true));
     if (f.prop !== "translate") continue;
     l.push(t("  - Lo moví a mano: es dónde lo quiero, no cómo hacerlo.", "  - I moved it by hand: it is where I want it, not how to do it."));
     if (c.movido?.a === f.despues) for (const m of c.movido.lineas) l.push(`  - ${frase(m)}`);
@@ -220,7 +242,8 @@ function reglas(cambios: Cambio[], proyecto: Contexto["proyecto"], webflow?: Web
 }
 
 // Lo que recibe el agente. Se entiende solo: quien lo recibe no tiene nada más.
-export function pedido(todos: Cambio[], { proyecto, cortes, webflow }: Contexto): string {
+export function pedido(todos: Cambio[], contexto: Contexto): string {
+  const { proyecto, webflow } = contexto;
   const cambios = todos.filter((c) => !vacio(c));
   if (!cambios.length) return "";
   const rutas = [...new Set(cambios.map((c) => c.ruta))];
@@ -246,7 +269,7 @@ export function pedido(todos: Cambio[], { proyecto, cortes, webflow }: Contexto)
   let n = 0;
   for (const ruta of rutas) {
     l.push("", rutas.length > 1 ? t(`## Cambios en ${cod(ruta)}`, `## Changes on ${cod(ruta)}`) : t("## Cambios", "## Changes"));
-    for (const c of cambios) if (c.ruta === ruta) l.push(...elemento(c, ++n, cortes, !!webflow));
+    for (const c of cambios) if (c.ruta === ruta) l.push(...elemento(c, ++n, contexto));
   }
   l.push(
     "", t("## Al terminar", "## When you are done"), "",

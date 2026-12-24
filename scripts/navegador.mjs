@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const BASE = process.env.RETOQUE_PRUEBAS || join(tmpdir(), 'retoque-pruebas');
 const esperar = ms => new Promise(r => setTimeout(r, ms));
@@ -125,6 +125,87 @@ function guardarBase(raiz) {
 const ESPIA = `const net=require('node:net');const c=net.Socket.prototype.connect;net.Socket.prototype.connect=function(...a){const o=Array.isArray(a[0])?a[0][0]:a[0];const h=o&&typeof o==='object'?o.host:a[1];if(h&&!/^(localhost|127\\.0\\.0\\.1|::1)$/.test(h))console.error('SALIDA '+h);return c.apply(this,a)};`;
 
 const lineaDe = (raiz, archivo, texto) => readFileSync(join(raiz, archivo), 'utf8').split('\n').findIndex(l => l.includes(texto)) + 1;
+
+// En un teléfono: deslizar scrollea y no cambia nada, mantener apretado mueve, y descartar se toca sin hover.
+async function tactil(navegador, url, consola) {
+  const contexto = await navegador.newContext({ ...devices['iPhone 13'], locale: 'es-AR' });
+  const p = await contexto.newPage();
+  p.on('console', m => ['error', 'warning'].includes(m.type()) && consola.push(m.text()));
+  p.on('pageerror', x => consola.push(String(x)));
+  const cdp = await contexto.newCDPSession(p);
+  const dedo = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const deslizar = async (x, y, dx, dy, quieto = 0) => {
+    await dedo('touchStart', x, y);
+    await esperar(quieto);
+    for (let i = 1; i <= 10; i++) {
+      await dedo('touchMove', x + (dx * i) / 10, y + (dy * i) / 10);
+      await esperar(16);
+    }
+    await dedo('touchEnd');
+    await esperar(400);
+  };
+  const cambios = () => p.evaluate(() => Number(document.querySelector('[data-retoque]').shadowRoot.querySelector('.enviar span').textContent));
+  const arriba = () => p.evaluate(() => scrollTo(0, 0));
+  const caja = sel => p.locator(sel).first().boundingBox();
+  const scrolleo = async que => {
+    assert.ok((await p.evaluate(() => scrollY)) > 40, `${que}: scrollea`);
+    assert.equal(await cambios(), 0, `${que}: sin cambios`);
+    await arriba();
+  };
+
+  await p.goto(url, { waitUntil: 'load' });
+  await p.addStyleTag({ content: 'main{padding-bottom:2000px}.card{padding:24px}' });
+  await p.waitForSelector('[data-retoque] .abrir');
+  await p.tap('[data-retoque] .abrir');
+  await p.waitForSelector('[data-retoque] .activo');
+  let r = await caja('h1');
+  await deslizar(r.x + 20, r.y + 15, 0, -120);
+  await scrolleo('título');
+  assert.equal(await p.locator('[data-retoque] .panel.va').count(), 0);
+
+  // Lo elegido, su borde y su padding tampoco frenan el scroll.
+  r = await caja('.card');
+  await p.touchscreen.tap(r.x + 40, r.y + r.height / 2);
+  await p.waitForSelector('[data-retoque] .panel.va');
+  await deslizar(r.x + 40, r.y + r.height / 2, 0, -100);
+  await scrolleo('elegido');
+  await deslizar(r.x + 40, r.y + r.height, 0, -100);
+  await scrolleo('borde');
+  await deslizar(r.x + r.width / 2, r.y + 12, 0, -100);
+  await scrolleo('padding');
+
+  // En el panel, ni los campos ni las barras cambian al pasar el dedo.
+  for (const sel of ['.campo:has(input[aria-label="padding a los costados"])', '.riel']) {
+    const c = p.locator(`[data-retoque] .panel ${sel}`).first();
+    await c.scrollIntoViewIfNeeded();
+    r = await c.boundingBox();
+    await deslizar(r.x + r.width / 2, r.y + r.height / 2, 4, -80);
+    assert.equal(await cambios(), 0, `${sel}: sin cambios`);
+  }
+  const riel = p.locator('[data-retoque] .panel .riel').first();
+  await riel.scrollIntoViewIfNeeded();
+  r = await riel.boundingBox();
+  await deslizar(r.x + 10, r.y + r.height / 2, 40, 2);
+  assert.equal(await cambios(), 1, 'la barra se arrastra de costado');
+  await p.locator('[data-retoque] .enviar').tap();
+  const descartar = p.locator('[data-retoque] .caja .icono').first();
+  await descartar.waitFor();
+  await esperar(400);
+  assert.equal(await descartar.evaluate(b => getComputedStyle(b).opacity), '1');
+  r = await descartar.boundingBox();
+  assert.ok(Math.round(r.width) >= 44 && Math.round(r.height) >= 44, JSON.stringify(r));
+  await descartar.tap();
+  assert.equal(await cambios(), 0, 'descartado');
+
+  // Mantener apretado y arrastrar: se mueve y la página no scrollea.
+  await arriba();
+  r = await caja('h1');
+  await deslizar(r.x + 20, r.y + 15, 0, 60, 500);
+  assert.equal(await cambios(), 1, 'mover a propósito');
+  assert.equal(await p.evaluate(() => scrollY), 0);
+  assert.notEqual(await p.evaluate(() => getComputedStyle(document.querySelector('h1')).translate), 'none');
+  await contexto.close();
+}
 
 async function probar(nombre, i) {
   const raiz = preparar(nombre);
@@ -264,7 +345,8 @@ async function probar(nombre, i) {
     const aire = await copiar();
     assert.match(aire, /`padding[^\n]*24px/);
     assert.match(aire, /--space-6/);
-    assert.match(aire, /1024/);
+    // En Webflow los breakpoints son los suyos, no los de las media queries.
+    assert.match(aire, e.webflow ? /desde 992 px: cambiá el valor base \(Desktop\)/ : /1024/);
     if (e.webflow) assert.match(aire, /Selector: `\.card:nth-of-type\(1\)`/);
     if (e.tarjetas) {
       assert.ok(aire.includes(`${e.tarjetas}:${lineaDe(raiz, e.tarjetas, '<article')}`), aire);
@@ -278,8 +360,8 @@ async function probar(nombre, i) {
     await elegir('.card');
     await escribir('padding a los costados', '16');
     const dos = await copiar();
-    assert.match(dos, /`padding-inline`: `10px` → \*\*`16px`\*\*[^\n]*\n {2}- Ancho: 390 px, por debajo de 640/);
-    assert.match(dos, /`14px` → \*\*`24px`\*\*[^\n]*\n {2}- Ancho: 1280 px, desde 1024/);
+    assert.match(dos, /`padding-inline`: `10px` → \*\*`16px`\*\*[^\n]*\n {2}- Ancho: 390 px, por debajo de (480 px: en Webflow|640)/);
+    assert.match(dos, /`14px` → \*\*`24px`\*\*[^\n]*\n {2}- Ancho: 1280 px, desde (992|1024)/);
     await p.setViewportSize({ width: 1280, height: 860 });
     await p.waitForFunction(() => getComputedStyle(document.querySelector('.card')).paddingLeft === '24px');
     await vaciar();
@@ -317,6 +399,11 @@ async function probar(nombre, i) {
     rmSync(guardado);
     await p.waitForFunction(() => !document.querySelector('[data-retoque]').shadowRoot.querySelector('.pin'), null, { timeout: 8000 });
     bien('guardar, recargar, aplicado, git limpio');
+
+    if (nombre === 'html') {
+      await tactil(navegador, url, consola);
+      bien('táctil');
+    }
 
     // Otro proyecto en el mismo puerto: ni ve estos cambios ni los da por aplicados.
     if (nombre === 'html') {

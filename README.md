@@ -37,12 +37,14 @@ retoque http://localhost:3000/precios --no-open
 Sin argumentos busca los puertos comunes. `--no-open` no abre el navegador.
 
 - **Alt E** abre y cierra. **V** editar, **C** nota, **H** usar la página, **P** pausar, **A** ver cómo era, **E** lista de cambios.
+- En el celular: un toque elige, deslizar scrollea y mantener apretado agarra para mover. Las esquinas de lo elegido se arrastran directo.
 - **Copiar pedido (Cmd Enter)** es lo principal: el texto se entiende solo y se pega en cualquier agente. Anda también si solo dejaste notas.
 - **Guardar (S)** lo deja en `/tmp/retoque/<proyecto>-<hash>/pedido.md` y copia el aviso de una línea. El hash sale de la ruta de la carpeta, así que cada worktree tiene el suyo, también para lo que queda guardado en el navegador. Cuando el agente borra el archivo, la prueba sale de la página.
 
 ## Qué lleva el pedido
 
 - Archivo y línea en desarrollo con React 18 o 19 (Vite, Next 15 y 16), componente, selector y ancho de la ventana según los cortes reales de la página.
+- En qué ancho escribir cada medida: el valor base en proyectos mobile first, el breakpoint que corresponde en Webflow (donde la base es Desktop), y una indicación neutral si no se puede saber.
 - Los tokens, variables CSS o clases del proyecto que dan ese mismo valor, y la regla de usarlos en vez de escribir el número.
 - El tema activo, claro u oscuro, en cada cambio de color, y el ancho de cada medida. Podés probar los dos temas y varios anchos en una sola pasada.
 - Qué reglas leer (`CLAUDE.md`, `AGENTS.md`) y, si hay archivos de traducciones, que los textos van ahí.
