@@ -8,6 +8,7 @@ const M = { rem: 16, em: 20, vw: 1000, vh: 800 };
 
 test('without a document it answers empty instead of throwing', () => {
   assert.deepEqual(t.cortes(), []);
+  assert.equal(t.baseDeAnchos(), null);
   assert.equal(t.tema(), 'claro');
   assert.deepEqual(t.candidatos({}, 'color', '#fff'), []);
   assert.deepEqual(t.sugeridos({}, 'color'), []);
@@ -33,6 +34,31 @@ test('breakpoints come out of every way of writing a media query', () => {
     ['print and (max-width: 700px)', []],
     ['(prefers-color-scheme: dark)', []],
   ]) assert.deepEqual(t.cortesDe(media), esperado, media);
+});
+
+test('each breakpoint knows whether its rule applies from there up or down', () => {
+  for (const [media, esperado] of [
+    ['(min-width: 640px)', ['min']],
+    ['(max-width: 479px)', ['max']],
+    ['(width >= 48rem)', ['min']],
+    ['(width < 40rem)', ['max']],
+    ['(40rem <= width < 64rem)', ['max', 'min']],
+    ['(64rem > width)', ['max']],
+    ['not all and (min-width: 640px)', ['max']],
+  ]) assert.deepEqual(t.limitesDe(media).map(x => x.lado), esperado, media);
+});
+
+test('mobile first, Webflow, or not known', () => {
+  const de = (minimos, maximos, x = {}) => t.baseDe({ webflow: false, tailwind: false, minimos: new Set(minimos), maximos: new Set(maximos), ...x });
+  assert.equal(de([640, 1024], []), 'mobile');
+  assert.equal(de([640], [600], { tailwind: true }), 'mobile');
+  assert.equal(de([1280], [992, 768, 480], { webflow: true }), 'webflow');
+  assert.equal(de([], [], { webflow: true, tailwind: true }), 'webflow');
+  assert.equal(de([640], [600]), null);
+  assert.equal(de([], [768]), null);
+  assert.equal(de([], []), null);
+  assert.deepEqual(t.cortesWebflow(new Set()), [480, 768, 992]);
+  assert.deepEqual(t.cortesWebflow(new Set([640, 1280, 1920])), [480, 768, 992, 1280, 1920]);
 });
 
 test('lengths resolve to px, and what cannot be known does not', () => {

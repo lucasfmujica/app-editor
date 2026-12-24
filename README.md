@@ -43,6 +43,7 @@ Sin argumentos busca los puertos comunes. `--no-open` no abre el navegador.
 ## Qué lleva el pedido
 
 - Archivo y línea en desarrollo con React 18 o 19 (Vite, Next 15 y 16), componente, selector y ancho de la ventana según los cortes reales de la página.
+- En qué ancho escribir cada medida: el valor base en proyectos mobile first, el breakpoint que corresponde en Webflow (donde la base es Desktop), y una indicación neutral si no se puede saber.
 - Los tokens, variables CSS o clases del proyecto que dan ese mismo valor, y la regla de usarlos en vez de escribir el número.
 - El tema activo, claro u oscuro, en cada cambio de color, y el ancho de cada medida. Podés probar los dos temas y varios anchos en una sola pasada.
 - Qué reglas leer (`CLAUDE.md`, `AGENTS.md`) y, si hay archivos de traducciones, que los textos van ahí.
