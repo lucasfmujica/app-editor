@@ -109,6 +109,7 @@ export function campo(m: Mando, o: {
       mover: (dx, _dy, ev) => o.poner(entre(inicio + Math.round(dx / 2) * paso * (ev.shiftKey ? 10 : 1))),
       soltar: () => m.moviendo(false),
       toque: () => input.focus(),
+      deCostado: true,
     });
   });
   m.refrescos.push(refrescar);
@@ -118,20 +119,43 @@ export function campo(m: Mando, o: {
 export function riel(m: Mando, o: { titulo: string; min: number; max: number; leer: () => number; poner: (n: number) => void }) {
   const r = h("input", { type: "range", clase: "riel", min: o.min, max: o.max, step: 1, "aria-label": o.titulo });
   let va = false;
-  r.addEventListener("pointerdown", () => {
-    va = true;
+  // Con el dedo, el navegador salta al punto tocado antes de saber si es un scroll del panel:
+  // el valor recién vale cuando el dedo va de costado o se levanta.
+  let duda: { x: number; y: number; valor: string } | null = null;
+  const empezar = () => {
+    duda = null;
     m.empezar();
     m.moviendo(true);
+  };
+  const aplicar = () => {
+    o.poner(Number(r.value));
+    pintar();
+  };
+  r.addEventListener("pointerdown", (e) => {
+    va = true;
+    if (e.pointerType === "touch") duda = { x: e.clientX, y: e.clientY, valor: r.value };
+    else empezar();
+  });
+  r.addEventListener("pointermove", (e) => {
+    if (!duda) return;
+    const dx = Math.abs(e.clientX - duda.x);
+    if (dx >= 8 && dx > Math.abs(e.clientY - duda.y)) empezar(), aplicar();
+  });
+  r.addEventListener("pointerup", () => duda && (empezar(), aplicar()));
+  r.addEventListener("pointercancel", () => {
+    if (duda) r.value = duda.valor;
+    duda = null;
+    va = false;
+    m.moviendo(false);
+    pintar();
   });
   r.addEventListener("keydown", (e) => {
     e.stopPropagation();
     if (e.key.startsWith("Arrow")) m.empezar();
   });
-  r.addEventListener("input", () => {
-    o.poner(Number(r.value));
-    pintar();
-  });
+  r.addEventListener("input", () => !duda && aplicar());
   r.addEventListener("change", () => {
+    if (duda) return;
     va = false;
     m.moviendo(false);
   });

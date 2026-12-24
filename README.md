@@ -37,6 +37,7 @@ retoque http://localhost:3000/precios --no-open
 Sin argumentos busca los puertos comunes. `--no-open` no abre el navegador.
 
 - **Alt E** abre y cierra. **V** editar, **C** nota, **H** usar la página, **P** pausar, **A** ver cómo era, **E** lista de cambios.
+- En el celular: un toque elige, deslizar scrollea y mantener apretado agarra para mover. Las esquinas de lo elegido se arrastran directo.
 - **Copiar pedido (Cmd Enter)** es lo principal: el texto se entiende solo y se pega en cualquier agente. Anda también si solo dejaste notas.
 - **Guardar (S)** lo deja en `/tmp/retoque/<proyecto>-<hash>/pedido.md` y copia el aviso de una línea. El hash sale de la ruta de la carpeta, así que cada worktree tiene el suyo, también para lo que queda guardado en el navegador. Cuando el agente borra el archivo, la prueba sale de la página.
 

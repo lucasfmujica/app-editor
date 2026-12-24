@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- En el celular, deslizar scrollea y nunca deja un cambio. Para mover algo se mantiene apretado y se arrastra; las esquinas siguen directas.
+- Descartar un cambio se ve y se toca sin hover, en 44 px.
 - El consejo de breakpoints distingue proyectos mobile first de sitios Webflow, y es neutral si no se puede saber.
 
 ## 1.0.0

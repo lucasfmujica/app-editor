@@ -2,7 +2,7 @@ import type { Proyecto } from "./contratos";
 import { Cambios, clave, huella, vacio, type Cambio, type Nota } from "./cambios";
 import { cerrarColor, type Mando } from "./controles";
 import { estilos } from "./estilos";
-import { alCuadro, cuadros, arrastrar, h } from "./h";
+import { alCuadro, cuadros, arrastrar, conDedo, sinScrollAlAgarrar, h } from "./h";
 import { icono, marca } from "./iconos";
 import { ponerIdioma, t } from "./idioma";
 import { corrido, medida, moverA, panelDe } from "./panel";
@@ -357,7 +357,9 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       pista.classList.remove("va");
     } else {
       usar("editar");
-      if (!sabeElegir) decir(t("Tocá algo para editarlo. Arrastralo para moverlo. Doble clic cambia el texto.", "Click anything to edit it. Drag to move it. Double-click to change the text."), 6000);
+      if (!sabeElegir) decir(matchMedia("(hover: none)").matches
+        ? t("Tocá algo para editarlo. Mantenelo apretado y arrastrá para moverlo. Doble toque cambia el texto.", "Tap anything to edit it. Press and hold, then drag to move it. Double-tap to change the text.")
+        : t("Tocá algo para editarlo. Arrastralo para moverlo. Doble clic cambia el texto.", "Click anything to edit it. Drag to move it. Double-click to change the text."), 6000);
     }
   }
 
@@ -452,10 +454,16 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   // ————— Arrastrar: medidas, esquinas, padding, espacio y lugar
   marco.addEventListener("pointerdown", (e) => {
     const mano = (e.target as Element).closest<HTMLElement>("[data-mano]")?.dataset.mano;
-    const el = elegido;
-    if (!mano || !el || e.button) return;
+    if (!mano || !elegido || e.button) return;
     e.preventDefault();
     e.stopPropagation();
+    // Con el dedo, solo las esquinas van directo: los bordes no se ven y las barritas están en el camino del scroll.
+    if (e.pointerType !== "touch" || mano.length === 2) return estirar(e, mano);
+    conDedo(e, { agarrar: (ev) => (avisarAgarre(), estirar(ev, mano)) });
+  });
+  function estirar(e: PointerEvent, mano: string) {
+    const el = elegido;
+    if (!el) return;
     const est = getComputedStyle(el);
     const empezar = () => (cambios.marcar(), mando.moviendo(true));
     const soltar = () => mando.moviendo(false);
@@ -503,7 +511,11 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
         cambios.poner(el, props);
       } });
     }
-  });
+  }
+  // Que se note que el dedo ya agarró: el marco se engrosa un instante.
+  const avisarAgarre = () => marco.animate({ outlineWidth: ["1.5px", "5px", "1.5px"] }, { duration: 300, easing: "ease-out" });
+  sinScrollAlAgarrar(marco);
+  sinScrollAlAgarrar(capa);
 
   // En una fila, columna o grilla se mueve entre los de al lado (como en un
   // stack de Framer); si está solo, o con Cmd, se mueve libre.
@@ -778,12 +790,17 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
     return t === elegido || (elegido && t.contains(elegido)) ? el : t;
   };
   capa.addEventListener("pointermove", (e) => {
-    if (!ocupado) encima = apuntado(e);
+    if (!ocupado && e.pointerType !== "touch") encima = apuntado(e);
   });
   capa.addEventListener("pointerleave", () => (encima = null));
   capa.addEventListener("pointerdown", (e) => {
     if (e.button) return;
     e.preventDefault();
+    if (e.pointerType !== "touch") return apretar(e);
+    conDedo(e, { toque: (ev) => apretar(ev, true), agarrar: (ev) => (apretar(ev), avisarAgarre()) });
+  });
+  // `suelto`: fue un toque con el dedo y ya terminó, no hay nada para arrastrar.
+  function apretar(e: PointerEvent, suelto = false) {
     (sombra.activeElement as HTMLElement | null)?.blur();
     const el = apuntado(e);
     if (herramienta === "notas") {
@@ -804,6 +821,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       } else otros = otros.includes(el) ? otros.filter((x) => x !== el) : [...otros, el];
       verGrupo();
     };
+    if (suelto) return alternar();
     // Arrastrar sobre el fondo, o con Shift en cualquier lado, es un lazo: elige todo lo que toca.
     const r = el?.getBoundingClientRect();
     const fondo = !r || r.width * r.height > innerWidth * innerHeight * 0.4 || (r.width > innerWidth * 0.9 && r.height > innerHeight * 0.5);
@@ -842,7 +860,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
       elegir(el);
       if (el) llevarElemento(e, el);
     }
-  });
+  }
   capa.addEventListener("dblclick", () => elegido && escribirTexto(elegido));
 
   // ————— Cambiar el texto en el lugar
