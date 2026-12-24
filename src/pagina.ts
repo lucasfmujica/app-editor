@@ -2,6 +2,7 @@
 // vuelve a encontrarlo y qué medidas y colores ya usa. No escribe nada.
 
 import { t } from "./idioma";
+import { esWebflow, selectorDeClases } from "./webflow";
 
 export type Rgba = { r: number; g: number; b: number; a: number };
 type Elemento = HTMLElement;
@@ -54,7 +55,11 @@ export function componentes(el: Element): string[] {
   return lista;
 }
 
+// Una copia del editor (algo que se mudó) tiene las mismas clases que el original: no cuenta.
+export const encontrar = (s: string): Element | null => [...document.querySelectorAll(s)].find((x) => !x.closest("[data-ed-clon]")) ?? null;
+
 export function selector(el: Element): string {
+  if (esWebflow()) return selectorDeClases(el);
   const partes: string[] = [];
   let n: Element | null = el;
   while (n && n !== document.body) {

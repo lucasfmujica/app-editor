@@ -1,5 +1,9 @@
 # Changelog
 
+## Sin publicar
+
+- En sitios Webflow, el selector usa las clases y las reglas del pedido hablan de Webflow (Client-First, Lumos y Mast).
+
 ## 1.0.0
 
 Primera versión de Retoque.

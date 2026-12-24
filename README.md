@@ -47,6 +47,14 @@ Sin argumentos busca los puertos comunes. `--no-open` no abre el navegador.
 - El tema activo, claro u oscuro, en cada cambio de color, y el ancho de cada medida. Podés probar los dos temas y varios anchos en una sola pasada.
 - Qué reglas leer (`CLAUDE.md`, `AGENTS.md`) y, si hay archivos de traducciones, que los textos van ahí.
 
+### En un sitio Webflow
+
+```bash
+retoque https://mi-sitio.webflow.io
+```
+
+Se reconoce solo por las marcas que Webflow deja en `<html>`. El selector usa las clases del sitio (`.section_hero .button`) y suma posición solo en lo que se repite (`.blog_item:nth-of-type(2) .blog_title`), sin estados como `w--current`. Las reglas hablan de clases, combos, variables y componentes, según el framework que encuentre: Client-First, Lumos o Mast.
+
 ## Si la página pide login
 
 Entrá primero en el puerto de siempre y después abrí el del editor: en localhost las cookies valen para todos los puertos. Entrar desde el puerto del editor puede fallar si la app solo acepta su propio origen.
@@ -59,7 +67,7 @@ npm run check && npm run build && npm test
 
 - `src/`: el editor, TypeScript sin framework ni dependencias.
 - `lib/editor.js`: el proxy. `lib/buzon.mjs`: el archivo temporal. `lib/proyecto.mjs`: lo que lee del proyecto.
-- `scripts/navegador.mjs`: prueba el editor en Chromium sobre cinco entornos reales.
+- `scripts/navegador.mjs`: prueba el editor en Chromium sobre seis entornos.
 
 ## Licencia
 

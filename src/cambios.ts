@@ -1,6 +1,6 @@
 import type { Origen, Proyecto, Tema, Valor } from "./contratos";
 import { firma, origen } from "./origen";
-import { componentes, detalle, iguales, nombre, selector } from "./pagina";
+import { componentes, detalle, encontrar, iguales, nombre, selector } from "./pagina";
 import { candidatos, cortes, tema } from "./tokens";
 
 // Lo que la persona fue probando. La página no se toca: todo vive en una hoja
@@ -216,7 +216,7 @@ export class Cambios {
     this.clones.clear();
     let el: Element | null = null;
     try {
-      el = document.querySelector(c.selector);
+      el = encontrar(c.selector);
     } catch {}
     if (el) this.elementos.set(c.id, el);
     return el;
@@ -370,7 +370,7 @@ export class Cambios {
       if (c.mudado && o && !cont?.isConnected) {
         cont = undefined;
         try {
-          cont = document.querySelector(c.mudado.a) ?? undefined;
+          cont = encontrar(c.mudado.a) ?? undefined;
         } catch {}
         if (cont) this.destinos.set(c.id, cont);
       }

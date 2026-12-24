@@ -31,7 +31,15 @@ export type Proyecto = {
   pedido: string;
 };
 
-export type Contexto = { proyecto: Proyecto | null; cortes: number[] };
+/** La página es de Webflow: el agente la edita en el Designer o por MCP, no en archivos. */
+export type Webflow = {
+  framework?: "Client-First" | "Lumos" | "Mast";
+  /** Lo que Webflow escribe en el <html>: "www.ejemplo.com" y el id del sitio. */
+  dominio?: string;
+  sitio?: string;
+};
+
+export type Contexto = { proyecto: Proyecto | null; cortes: number[]; webflow?: Webflow | null };
 
 export type Valor = {
   antes: string;

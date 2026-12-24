@@ -1,4 +1,4 @@
-// Prueba el editor de punta a punta en Chromium sobre cinco proyectos de verdad:
+// Prueba el editor de punta a punta en Chromium sobre seis proyectos de verdad:
 //   node scripts/navegador.mjs            todos
 //   node scripts/navegador.mjs next16     uno
 // Necesita Playwright (global o en NODE_PATH). Los proyectos se arman una vez en una carpeta
@@ -75,13 +75,25 @@ const next = v => ({
   comando: puerto => ['node_modules/next/dist/bin/next', 'dev', '-p', puerto],
   boton: 'app/Boton.tsx', tarjetas: 'app/Tarjetas.tsx',
 });
+const SERVIR = 'import { createServer } from "node:http";\nimport { readFileSync } from "node:fs";\ncreateServer((_, r) => r.setHeader("content-type", "text/html").end(readFileSync("index.html"))).listen(Number(process.argv[2]));\n';
 const ENTORNOS = {
   html: {
     archivos: {
       ...reglas,
       'package.json': paquete('prueba-html', {}),
       'index.html': `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Prueba</title><link rel="icon" href="data:,"><style>${CSS}</style></head><body><main><h1>Hola</h1><section><article class="card">Uno</article><article class="card">Dos</article><article class="card">Tres</article><button class="boton">Reservar</button></section></main><script>const pedir = requestAnimationFrame; let n = 0; (function paso() { document.body.dataset.n = ++n; pedir(paso); })();</script></body></html>\n`,
-      'servir.mjs': 'import { createServer } from "node:http";\nimport { readFileSync } from "node:fs";\ncreateServer((_, r) => r.setHeader("content-type", "text/html").end(readFileSync("index.html"))).listen(Number(process.argv[2]));\n',
+      'servir.mjs': SERVIR,
+    },
+    comando: puerto => ['servir.mjs', puerto],
+  },
+  // Como lo publica Webflow con Client-First: marcas en <html>, clases propias, combos y una lista del CMS.
+  webflow: {
+    webflow: true,
+    archivos: {
+      ...reglas,
+      'package.json': paquete('prueba-webflow', {}),
+      'index.html': `<!doctype html><html lang="es" data-wf-domain="www.ejemplo.com" data-wf-page="p1" data-wf-site="s1"><head><meta charset="utf-8"><title>Prueba</title><link rel="icon" href="data:,"><style>${CSS}</style></head><body><div class="page-wrapper"><main class="main-wrapper"><section class="section_hero"><div class="padding-global"><h1>Hola</h1><a href="#" class="button w-button">Ver</a></div></section><section class="section_blog"><div class="padding-global"><div role="list" class="blog_list w-dyn-items"><div role="listitem" class="card w-dyn-item">Uno</div><div role="listitem" class="card w-dyn-item">Dos</div><div role="listitem" class="card w-dyn-item">Tres</div></div><button class="boton w-button">Reservar</button></div></section></main></div></body></html>\n`,
+      'servir.mjs': SERVIR,
     },
     comando: puerto => ['servir.mjs', puerto],
   },
@@ -205,17 +217,20 @@ async function probar(nombre, i) {
     await elegir('.boton');
     await escribir('Color del relleno, en hexadecimal', 'D9480F');
     const claro = await copiar();
-    assert.match(claro, /Selector: `[^`]*button[^`]*`/);
+    assert.match(claro, e.webflow ? /Selector: `\.boton`/ : /Selector: `[^`]*button[^`]*`/);
     assert.match(claro, /tema activo: claro/);
     assert.match(claro, /--accent/);
     assert.match(claro, /CLAUDE\.md/);
-    assert.match(claro, /tokens/i);
+    if (e.webflow) {
+      assert.match(claro, /- Sitio: Webflow \(Client-First\), `www\.ejemplo\.com`, id `s1`/);
+      assert.doesNotMatch(claro, /Tailwind|JSX|Archivo:/);
+    } else assert.match(claro, /tokens/i);
     assert.doesNotMatch(claro, /archivo temporal|borrá este archivo/i);
     if (e.boton) {
       assert.ok(claro.includes(`${e.boton}:${lineaDe(raiz, e.boton, '<button')}`), claro);
       assert.ok(claro.includes(`${e.tarjetas}:${lineaDe(raiz, e.tarjetas, '<Boton>')}`), claro);
       assert.match(claro, /Component[^\n]*`Boton`/);
-    } else assert.match(claro, /no disponible/);
+    } else if (!e.webflow) assert.match(claro, /no disponible/);
     bien('color claro, token, archivo');
     await vaciar();
 
@@ -250,6 +265,7 @@ async function probar(nombre, i) {
     assert.match(aire, /`padding[^\n]*24px/);
     assert.match(aire, /--space-6/);
     assert.match(aire, /1024/);
+    if (e.webflow) assert.match(aire, /Selector: `\.card:nth-of-type\(1\)`/);
     if (e.tarjetas) {
       assert.ok(aire.includes(`${e.tarjetas}:${lineaDe(raiz, e.tarjetas, '<article')}`), aire);
       assert.match(aire, /los 3 iguales/);
@@ -365,7 +381,7 @@ async function probar(nombre, i) {
 const pedidos = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const cuales = pedidos.length ? pedidos : Object.keys(ENTORNOS);
 const claves = Object.keys(ENTORNOS);
-// De a tres: los cinco servidores juntos compiten y dan falsos cortes por tiempo.
+// De a tres: los seis servidores juntos compiten y dan falsos cortes por tiempo.
 const cola = [...cuales];
 const hechos = [];
 const tanda = async cola => {
