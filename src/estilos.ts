@@ -58,11 +58,11 @@ svg { display: block; flex: none; }
   background: var(--lleno); color: #fff; font-weight: 500; font-size: 11px; white-space: nowrap;
 }
 .medida.arriba { top: auto; bottom: 8px; }
-[data-mano] { position: absolute; pointer-events: auto; touch-action: none; }
+[data-mano] { position: absolute; pointer-events: auto; }
 [data-mano="n"], [data-mano="s"] { left: 6px; right: 6px; height: 8px; cursor: ns-resize; }
 [data-mano="e"], [data-mano="w"] { top: 6px; bottom: 6px; width: 8px; cursor: ew-resize; }
 [data-mano="n"] { top: -5px; } [data-mano="s"] { bottom: -5px; } [data-mano="w"] { left: -5px; } [data-mano="e"] { right: -5px; }
-.esquina { width: 16px; height: 16px; display: grid; place-items: center; }
+.esquina { touch-action: none; width: 16px; height: 16px; display: grid; place-items: center; }
 .esquina::before { content: ""; width: 7px; height: 7px; border-radius: 1.5px; background: #fff; box-shadow: 0 0 0 1px var(--marca); }
 [data-mano="nw"] { left: -8px; top: -8px; cursor: nwse-resize; } [data-mano="se"] { right: -8px; bottom: -8px; cursor: nwse-resize; }
 [data-mano="ne"] { right: -8px; top: -8px; cursor: nesw-resize; } [data-mano="sw"] { left: -8px; bottom: -8px; cursor: nesw-resize; }
@@ -126,7 +126,7 @@ svg { display: block; flex: none; }
 .par { flex: 1; min-width: 0; display: flex; gap: 6px; }
 
 .campo { flex: 1; min-width: 0; display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--campo);
-  box-shadow: inset 0 0 0 1px transparent; cursor: ew-resize; transition: background-color 0.2s, box-shadow 0.2s; touch-action: none; }
+  box-shadow: inset 0 0 0 1px transparent; cursor: ew-resize; transition: background-color 0.2s, box-shadow 0.2s; touch-action: pan-y; }
 .campo:hover { background: var(--campo-2); }
 .campo:focus-within { box-shadow: inset 0 0 0 1px var(--marca); cursor: text; }
 .campo input { width: 100%; min-width: 0; border: 0; outline: 0; background: none; cursor: inherit; }
@@ -232,6 +232,12 @@ span.chico { font-size: 11px; color: var(--gris); }
 .caja { position: relative; }
 .caja .icono { position: absolute; right: 4px; top: 4px; opacity: 0; transition: opacity 0.2s, color 0.2s, background-color 0.2s; }
 .caja:hover .icono, .caja .icono:focus-visible { opacity: 1; }
+/* Con el dedo no hay hover: descartar está siempre a la vista y se toca en 44 px. */
+@media (hover: none), (any-pointer: coarse) {
+  .caja .icono { right: 0; top: 0; width: 44px; height: 44px; opacity: 1; }
+  .caja .item { min-height: 44px; padding-right: 44px; }
+  .caja .item b { padding-right: 0; }
+}
 .envio .pie { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 11px 12px 12px 14px; border-top: 1px solid var(--raya); }
 .envio .pie > div { display: flex; gap: 6px; margin-left: -2px; }
 .envio .pie .claro { flex: 1; }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Sin publicar
+
+- En el celular, deslizar scrollea y nunca deja un cambio. Para mover algo se mantiene apretado y se arrastra; las esquinas siguen directas.
+- Descartar un cambio se ve y se toca sin hover, en 44 px.
+
 ## 1.0.0
 
 Primera versión de Retoque.
