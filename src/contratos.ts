@@ -31,7 +31,18 @@ export type Proyecto = {
   pedido: string;
 };
 
-export type Contexto = { proyecto: Proyecto | null; cortes: number[] };
+/** La página es de Webflow: el agente la edita en el Designer o por MCP, no en archivos. */
+export type Webflow = {
+  framework?: "Client-First" | "Lumos" | "Mast";
+  /** Lo que Webflow escribe en el <html>: "www.ejemplo.com" y el id del sitio. */
+  dominio?: string;
+  sitio?: string;
+};
+
+/** Desde dónde se escriben los anchos: "mobile" va de menor a mayor; en "webflow" la base es desktop. null si no se sabe. */
+export type Base = "mobile" | "webflow" | null;
+
+export type Contexto = { proyecto: Proyecto | null; cortes: number[]; base?: Base; webflow?: Webflow | null };
 
 export type Valor = {
   antes: string;

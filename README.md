@@ -37,6 +37,7 @@ retoque http://localhost:3000/precios --no-open
 Sin argumentos busca los puertos comunes. `--no-open` no abre el navegador.
 
 - **Alt E** abre y cierra. **V** editar, **C** nota, **H** usar la página, **P** pausar, **A** ver cómo era, **E** lista de cambios.
+- En el celular: un toque elige, deslizar scrollea y mantener apretado agarra para mover. Las esquinas de lo elegido se arrastran directo.
 - **Copiar pedido (Cmd Enter)** es lo principal: el texto se entiende solo y se pega en cualquier agente. Anda también si solo dejaste notas.
 - Arriba del botón elegís qué se copia, y queda elegido para la próxima:
   - **Completo**: el pedido con todas las reglas y detalles.
@@ -47,9 +48,18 @@ Sin argumentos busca los puertos comunes. `--no-open` no abre el navegador.
 ## Qué lleva el pedido
 
 - Archivo y línea en desarrollo con React 18 o 19 (Vite, Next 15 y 16), componente, selector y ancho de la ventana según los cortes reales de la página.
+- En qué ancho escribir cada medida: el valor base en proyectos mobile first, el breakpoint que corresponde en Webflow (donde la base es Desktop), y una indicación neutral si no se puede saber.
 - Los tokens, variables CSS o clases del proyecto que dan ese mismo valor, y la regla de usarlos en vez de escribir el número.
 - El tema activo, claro u oscuro, en cada cambio de color, y el ancho de cada medida. Podés probar los dos temas y varios anchos en una sola pasada.
 - Qué reglas leer (`CLAUDE.md`, `AGENTS.md`) y, si hay archivos de traducciones, que los textos van ahí.
+
+### En un sitio Webflow
+
+```bash
+retoque https://mi-sitio.webflow.io
+```
+
+Se reconoce solo por las marcas que Webflow deja en `<html>`. El selector usa las clases del sitio (`.section_hero .button`) y suma posición solo en lo que se repite (`.blog_item:nth-of-type(2) .blog_title`), sin estados como `w--current`. Las reglas hablan de clases, combos, variables y componentes, según el framework que encuentre: Client-First, Lumos o Mast.
 
 ## Si la página pide login
 
@@ -63,7 +73,7 @@ npm run check && npm run build && npm test
 
 - `src/`: el editor, TypeScript sin framework ni dependencias.
 - `lib/editor.js`: el proxy. `lib/buzon.mjs`: el archivo temporal. `lib/proyecto.mjs`: lo que lee del proyecto.
-- `scripts/navegador.mjs`: prueba el editor en Chromium sobre cinco entornos reales.
+- `scripts/navegador.mjs`: prueba el editor en Chromium sobre seis entornos.
 
 ## Licencia
 
