@@ -7,7 +7,7 @@ import { icono, marca } from "./iconos";
 import { ponerIdioma, t } from "./idioma";
 import { corrido, medida, moverA, panelDe } from "./panel";
 import { avisoGuardado, cierreGuardado, pedido, resumen } from "./pedido";
-import { cortes } from "./tokens";
+import { baseDeAnchos, cortes } from "./tokens";
 import { color, debajo, detalle, entero, hex, iguales, nombre, selector, soloTexto, textoPropio } from "./pagina";
 
 // El editor visual: se elige algo de la página, se prueba (tamaño, aire,
@@ -1090,7 +1090,7 @@ export function montar({ base = "/__retoque" }: { base?: string } = {}): () => v
   // Si algún archivo tarda en aparecer, el pedido sale igual: se busca por componente y selector.
   async function armar(): Promise<string> {
     await Promise.race([cambios.completar(), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
-    return pedido(cambios.lista, { proyecto, cortes: cortes() });
+    return pedido(cambios.lista, { proyecto, cortes: cortes(), base: baseDeAnchos() });
   }
 
   // Lo principal: todo el pedido al portapapeles, para pegarlo en cualquier agente.

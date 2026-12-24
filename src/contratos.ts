@@ -31,7 +31,10 @@ export type Proyecto = {
   pedido: string;
 };
 
-export type Contexto = { proyecto: Proyecto | null; cortes: number[] };
+/** Desde dónde se escriben los anchos: "mobile" va de menor a mayor; en "webflow" la base es desktop. null si no se sabe. */
+export type Base = "mobile" | "webflow" | null;
+
+export type Contexto = { proyecto: Proyecto | null; cortes: number[]; base?: Base };
 
 export type Valor = {
   antes: string;

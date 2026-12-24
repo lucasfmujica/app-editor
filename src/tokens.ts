@@ -2,7 +2,7 @@
 // clase da un valor, para que el agente no escriba números sueltos. No escribe
 // nada en la página. Ante la duda no se ofrece: un token equivocado es peor que ninguno.
 
-import type { Tema, Token } from "./contratos";
+import type { Base, Tema, Token } from "./contratos";
 import { escrito, usados, type Rgba } from "./pagina";
 
 type Familia = "color" | "letra" | "radio" | "peso" | "interlinea" | "interletra" | "borde" | "opacidad" | "alinear" | "espacio" | "medida";
@@ -121,23 +121,37 @@ export function largo(texto: string, m: Medidas): Num | null {
   }
 }
 
+/** Un corte, y si la regla vale desde ese ancho ("min") o hasta él ("max"). */
+type Limite = { px: number; lado: "min" | "max" };
+
 /** Los cortes de una media query. En las media queries, 1rem son siempre 16px. */
-export function cortesDe(media: string): number[] {
+export function limitesDe(media: string): Limite[] {
   if (/\bprint\b/.test(media)) return [];
-  const lista: number[] = [];
-  const sumar = (n: string, u: string, tope: boolean) => {
+  const lista: Limite[] = [];
+  // `not all and (min-width: 640px)` es el `max-sm:` de Tailwind 3: vale para abajo.
+  const negada = /^\s*not\b/.test(media);
+  const sumar = (n: string, u: string, tope: boolean, desde: boolean) => {
     let px = +n * (u === "px" ? 1 : 16);
     // 767.98 y 767 son el corte de 768. Un `max-width: 768px` se deja como está escrito.
     if (tope) px = px % 1 ? Math.ceil(px) : (px + 1) % 8 === 0 || (px + 1) % 10 === 0 ? px + 1 : px;
     px = Math.round(px);
-    if (px >= 200 && px <= 2560) lista.push(px);
+    if (px >= 200 && px <= 2560) lista.push({ px, lado: desde !== negada ? "min" : "max" });
   };
   const N = "([\\d.]+)(px|r?em)";
-  for (const [, cual, n, u] of media.matchAll(new RegExp(`(?<!device-)\\b(min|max)-width\\s*:\\s*${N}`, "g"))) sumar(n, u, cual === "max");
-  for (const [, op, n, u] of media.matchAll(new RegExp(`(?<![-\\w])width\\s*([<>]=?)\\s*${N}`, "g"))) sumar(n, u, op === "<=");
-  for (const [, n, u, op] of media.matchAll(new RegExp(`${N}\\s*([<>]=?)\\s*width(?![-\\w])`, "g"))) sumar(n, u, op === ">=");
+  for (const [, cual, n, u] of media.matchAll(new RegExp(`(?<!device-)\\b(min|max)-width\\s*:\\s*${N}`, "g"))) sumar(n, u, cual === "max", cual === "min");
+  for (const [, op, n, u] of media.matchAll(new RegExp(`(?<![-\\w])width\\s*([<>]=?)\\s*${N}`, "g"))) sumar(n, u, op === "<=", op[0] === ">");
+  for (const [, n, u, op] of media.matchAll(new RegExp(`${N}\\s*([<>]=?)\\s*width(?![-\\w])`, "g"))) sumar(n, u, op === ">=", op[0] === "<");
   return lista;
 }
+export const cortesDe = (media: string): number[] => limitesDe(media).map((x) => x.px);
+
+// Los breakpoints de Webflow son fijos. Los tres menores están siempre; los mayores, solo si el sitio los sumó.
+const WEBFLOW = { menores: [480, 768, 992], mayores: [1280, 1440, 1920] };
+export const cortesWebflow = (minimos: Set<number>): number[] => [...WEBFLOW.menores, ...WEBFLOW.mayores.filter((x) => minimos.has(x))];
+
+/** Mobile first si usa Tailwind o si todas sus media queries van de menor a mayor. Con mezcla no se sabe. */
+export const baseDe = (x: { webflow: boolean; tailwind: boolean; minimos: Set<number>; maximos: Set<number> }): Base =>
+  x.webflow ? "webflow" : x.tailwind || (x.minimos.size > 0 && !x.maximos.size) ? "mobile" : null;
 
 /** "oscuro", "claro" o nada, según las palabras de una clase o de un data-theme. */
 export function señal(texto: string): Tema | null {
@@ -197,7 +211,9 @@ type Variable = { nombre: string; real: string; forma: number; enTema: boolean; 
 type Clase = { d: Map<string, string>; sucia: boolean };
 type Efecto = { clase: string; valor: string; d: Map<string, string> };
 type Lectura = {
-  cortes: Set<number>;
+  /** Los cortes de las reglas que valen desde un ancho, y los de las que valen hasta uno. */
+  minimos: Set<number>;
+  maximos: Set<number>;
   vars: Map<string, Variable>;
   /** Con qué se envuelven las que guardan canales sueltos: `hsl(var(--primary))`. */
   envoltura: Map<string, string>;
@@ -215,7 +231,7 @@ const VARIAS = new RegExp(CLASE, "gi");
 const AJENA = /[:[\]()!@]|__[\w-]{5,}$|^_.+_\w{5}_\d+$|^(css|sc|jsx|svelte|astro)-/;
 
 function leerHojas(hojas: CSSStyleSheet[]): Lectura {
-  const l: Lectura = { cortes: new Set(), vars: new Map(), envoltura: new Map(), clases: new Map(), efectos: new Map(), tailwind: 0, prefijo: "" };
+  const l: Lectura = { minimos: new Set(), maximos: new Set(), vars: new Map(), envoltura: new Map(), clases: new Map(), efectos: new Map(), tailwind: 0, prefijo: "" };
   let v3 = false;
   const familias = new Map<string, Familia | null>();
 
@@ -336,7 +352,7 @@ function leerHojas(hojas: CSSStyleSheet[]): Lectura {
     }
   };
   const cortar = (m: MediaList) => {
-    if (m.length) for (const n of cortesDe(m.mediaText)) l.cortes.add(n);
+    if (m.length) for (const x of [...m].flatMap(limitesDe)) (x.lado === "min" ? l.minimos : l.maximos).add(x.px);
   };
   const hoja = (h: CSSStyleSheet, condicion = false) => {
     try {
@@ -823,7 +839,19 @@ const seguro = <A extends unknown[], R>(f: (...a: A) => R, nada: () => R) => (..
 };
 
 /** Los anchos en px donde cambian las media queries de la página, de menor a mayor. */
-export const cortes: () => number[] = seguro(() => [...lectura().cortes].sort((a, b) => a - b), () => []);
+export const cortes: () => number[] = seguro(() => {
+  const { minimos, maximos } = lectura();
+  return esWebflow() ? cortesWebflow(minimos) : [...new Set([...minimos, ...maximos])].sort((a, b) => a - b);
+}, () => []);
+
+// Lo que Webflow escribe en cada página, publicada o exportada.
+const esWebflow = () => !!document.querySelector('html[data-wf-site], html[data-wf-page], meta[name="generator" i][content^="Webflow" i]');
+
+/** Desde dónde se escriben los anchos de esta página. */
+export const baseDeAnchos: () => Base = seguro(() => {
+  const l = lectura();
+  return baseDe({ webflow: esWebflow(), tailwind: l.tailwind > 0, minimos: l.minimos, maximos: l.maximos });
+}, () => null);
 
 const SEÑALES = ["class", "data-theme", "data-mode", "data-color-scheme", "data-color-mode", "data-bs-theme"];
 const claro = (c: Rgba) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 140;
