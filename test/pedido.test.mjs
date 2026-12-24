@@ -13,7 +13,7 @@ const cambio = (x = {}) => ({
 });
 const nota = (texto, x = {}) => ({ texto, x: 0, y: 0, ...x });
 const proyecto = (x = {}) => ({ raiz: '/x', nombre: 'acme', stack: ['Next 16', 'Tailwind v4'], reglas: ['CLAUDE.md'], textos: [], pedido: 'x.md', ...x });
-const contexto = (x = {}, cortes = [640, 768, 1024]) => ({ proyecto: proyecto(x), cortes });
+const contexto = (x = {}, cortes = [640, 768, 1024]) => ({ proyecto: proyecto(x), cortes, base: 'mobile' });
 const nada = { proyecto: null, cortes: [] };
 const radio = { 'border-radius': { antes: '4px', despues: '8px' } };
 const padding = (antes, despues, tokens) => Object.fromEntries(['top', 'right', 'bottom', 'left'].map((l) => [`padding-${l}`, { antes, despues, ...(tokens && { tokens: tokens(l[0]) }) }]));
@@ -70,6 +70,26 @@ test('el ancho dice en qué corte cae', () => {
   assert.match(a(1024), /desde 1024 px: si la propiedad ya cambia en ese corte.*valor base/);
   assert.match(a(1440, [1024, 640]), /desde 1024 px/);
   assert.equal(a(800, []), '- Ancho: 800 px');
+});
+
+test('en Webflow la base es desktop y los breakpoints menores la pisan', () => {
+  const a = (ancho, cortes = [480, 768, 992]) => pedido([cambio({ ancho, css: radio })], { proyecto: null, cortes, base: 'webflow' }).match(/- Ancho: .*/)[0];
+  assert.equal(a(390), '- Ancho: 390 px, por debajo de 480 px: en Webflow la base es Desktop, así que cambialo en el breakpoint Mobile portrait (479 px o menos) y no toques el valor base');
+  assert.match(a(479), /Mobile portrait \(479 px/);
+  assert.match(a(480), /entre 480 y 768 px: .*Mobile landscape \(767 px o menos\) y no toques el valor base\. Los breakpoints menores/);
+  assert.match(a(768), /entre 768 y 992 px: .*Tablet \(991 px o menos\) y no toques el valor base/);
+  assert.match(a(992), /desde 992 px: cambiá el valor base \(Desktop\)/);
+  assert.match(a(1440), /desde 992 px: cambiá el valor base \(Desktop\)/);
+  assert.match(a(1300, [480, 768, 992, 1280]), /desde 1280 px: si la propiedad ya cambia en el breakpoint de 1280 px, tocá ese valor; si no, cambiá el valor base \(Desktop\)/);
+  for (const ancho of [390, 600, 800, 1100]) assert.doesNotMatch(a(ancho), /anchos mayores/);
+});
+
+test('sin saber desde dónde se escribe, la indicación es neutral a cualquier ancho', () => {
+  for (const base of [null, undefined]) for (const ancho of [390, 800, 1440]) {
+    const l = pedido([cambio({ ancho, css: radio })], { proyecto: null, cortes: [640, 1024], base }).match(/- Ancho: .*/)[0];
+    assert.match(l, /px: no se sabe si el proyecto parte de mobile o de desktop\. Mirá sus media queries/);
+    assert.doesNotMatch(l, /valor base|Webflow/);
+  }
 });
 
 test('los colores dicen siempre el tema y salen en hex', () => {

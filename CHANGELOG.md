@@ -1,5 +1,9 @@
 # Changelog
 
+## Sin publicar
+
+- El consejo de breakpoints distingue proyectos mobile first de sitios Webflow, y es neutral si no se puede saber.
+
 ## 1.0.0
 
 Primera versión de Retoque.
